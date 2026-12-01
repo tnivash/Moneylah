@@ -52,10 +52,12 @@
             {
               "name": "MonthWidget",
               "displayName": "This month",
-              "description": "Income, spending and budget for the current month.",
+              "description": "Money in hand, spending and budget for the current cycle.",
               "supportedFamilies": [
                 "systemSmall",
-                "systemMedium"
+                "systemMedium",
+                "accessoryRectangular",
+                "accessoryInline"
               ]
             }
           ]

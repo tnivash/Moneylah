@@ -10,6 +10,9 @@ Notable changes to Moneylah!. Versions follow [Semantic Versioning](https://semv
 - Time format setting: 12-hour or 24-hour
 - Clear all data, keeping your settings
 - Note suggestions from your earlier notes when adding a transaction
+- Widget settings: choose the main number, extra figures, budget bar and a green or light and dark style
+- A redesigned widget, and a Lock Screen widget on iPhone
+- Automatic daily backups on the phone, plus a copy before clearing or restoring data
 
 ### Fixed
 
@@ -19,6 +22,8 @@ Notable changes to Moneylah!. Versions follow [Semantic Versioning](https://semv
 - Recording a repayment leaves an archived person archived
 - Reversing the direction of a saved loan updates its label in exports
 - An account with spending or income can no longer become a Lent & borrowed account
+- Back Tap and the Add Transaction shortcut now open a new transaction when the app is already running
+- Exports and backups are fully written before they are shared or reported as saved
 
 ## [1.1.0] - 2026-11-27
 

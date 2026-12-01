@@ -29,7 +29,7 @@ export function useDriveBackup() {
     const now = new Date();
     const file = new File(folder, `moneylah-backup-${localDay(now.getTime())}.json`);
     file.create({ overwrite: true });
-    file.write(toBackup(state));
+    await file.write(toBackup(state));
     update((s) => ({ ...s, settings: { ...s.settings, lastBackup: now.getTime() } }));
     // iCloud Drive folders live under "Mobile Documents".
     if (decodeURIComponent(folder.uri).includes('/Mobile Documents/')) Alert.alert('Saved to iCloud Drive', `${file.name} uploads when this device is online.`);

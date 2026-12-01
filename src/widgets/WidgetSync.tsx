@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
-import { format } from '../core/money';
-import { cashInHand, inPeriod, periodOf, shift, spent, totals } from '../core/ledger';
-import { useLedger } from '../data/store';
+import { periodOf, shift } from '../core/ledger';
+import { widgetProps } from '../core/widgetData';
+import { usePreferences } from '../data/preferences';
+import { useStore } from '../data/store';
 import { periodTitle } from '../ui/periods';
 import MonthWidget from './MonthWidget';
 
-/** Pushes the current cycle's summary to the home screen widget whenever the data changes. */
+/** Pushes the current cycle's summary to the widget whenever the data or the widget choices change. */
 export function WidgetSync() {
-  const { state, accounts, categories, converter } = useLedger();
+  const { state } = useStore();
+  const { widget } = usePreferences();
   const [activations, setActivations] = useState(0);
 
   useEffect(() => {
@@ -17,28 +19,19 @@ export function WidgetSync() {
   }, []);
 
   useEffect(() => {
-    const month = periodOf('month', Date.now(), 1, state.settings.cycleDay);
-    const sum = totals(state.txns.filter(inPeriod(month)), converter, accounts);
-    const overall = state.budgets.find((b) => b.categoryId === null);
-    const used = overall ? spent(overall, state.txns, month, converter, accounts, categories) : null;
-    const hide = state.settings.hideWidgetAmounts;
-    const money = (value: number) => (hide ? '••••' : format(value, converter.base));
+    const now = Date.now();
+    const month = periodOf('month', now, 1, state.settings.cycleDay);
     const next = shift(month, 1);
-    const inHand = (date: number) => {
-      const cash = cashInHand(state, converter, date);
-      // A partial total would mislead.
-      return cash.unconverted ? 'Rate missing' : money(cash.amount);
-    };
     try {
       MonthWidget.updateTimeline([
-        { date: new Date(), props: { title: periodTitle(month), income: money(sum.income), expense: money(sum.expense), budget: !hide && overall && used !== null && overall.amount > 0 ? used / overall.amount : -1, balance: inHand(Date.now()) } },
-        // Start the new cycle at zero even if the app isn't opened.
-        { date: new Date(next.start), props: { title: periodTitle(next), income: money(0), expense: money(0), budget: -1, balance: inHand(next.start) } },
+        { date: new Date(now), props: widgetProps(state, month, now, periodTitle(month), widget) },
+        // The new cycle starts on time even if the app isn't opened.
+        { date: new Date(next.start), props: widgetProps(state, next, next.start, periodTitle(next), widget) },
       ]);
     } catch (error) {
       console.warn('Widget update failed', error);
     }
-  }, [state, accounts, categories, converter, activations]);
+  }, [state, widget, activations]);
 
   return null;
 }

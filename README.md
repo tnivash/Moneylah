@@ -32,7 +32,8 @@ Clone with `-b Android` to get the Android version.
 - Spending analytics by category, with changes, daily averages and subcategories
 - Budget left and a month-end spending projection
 - Excel and CSV export, manual backup to iCloud Drive and restore
-- Home screen widget with money in hand and the current cycle
+- Automatic daily backups on the phone, plus a copy before clearing or restoring data
+- Home screen and Lock Screen widgets, with your choice of main number, details and style
 - Optional automatic copy to your own Google Sheet
 - "Add Transaction" shortcut for Back Tap, the Action button and Siri
 
@@ -89,12 +90,12 @@ The `ios/` folder is generated from `app.json`, so don't edit it by hand.
 | `src/data`    | SQLite storage and app state               |
 | `src/app`     | Screens (expo-router)                      |
 | `src/ui`      | Shared components and app lock             |
-| `src/widgets` | Home screen widget                         |
+| `src/widgets` | Home screen and Lock Screen widgets        |
 | `tests`       | Tests for `src/core`                       |
 
 ## Data and privacy
 
-Records are stored in a local SQLite database. The app makes network requests for exchange rates from [Exchange Rate API](https://www.exchangerate-api.com), when you use more than one currency. It sends your main currency code, never your records, and can be turned off under Settings > Currencies and rates. If you set up Google Sheets backup under Settings, it also sends your records to the Apps Script web app in your own Google account. That link and its key stay on the device and are left out of backup files. The app lock hides the screens; it does not add encryption beyond what iOS provides. Backup and CSV files are not encrypted.
+Records are stored in a local SQLite database. The app makes network requests for exchange rates from [Exchange Rate API](https://www.exchangerate-api.com), when you use more than one currency. It sends your main currency code, never your records, and can be turned off under Settings > Currencies and rates. If you set up Google Sheets backup under Settings, it also sends your records to the Apps Script web app in your own Google account. That link and its key stay on the device and are left out of backup files. Automatic backups are kept in the app's own storage on the phone. The app lock hides the screens; it does not add encryption beyond what iOS provides. Backup and CSV files are not encrypted.
 
 Amounts are stored as whole numbers in each currency's smallest unit, to avoid rounding errors.
 

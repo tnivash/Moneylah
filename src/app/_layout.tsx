@@ -2,6 +2,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
 import '../data/preferences';
+import { AutoBackupSync } from '../data/autoBackup';
 import { RatesSync } from '../data/rates';
 import { ReminderSync } from '../data/reminders';
 import { SheetsSync } from '../data/sheets';
@@ -33,12 +34,15 @@ export default function RootLayout() {
           <Stack.Screen name="categories" options={{ title: 'Categories' }} />
           <Stack.Screen name="category-stats" options={{ title: 'Category' }} />
           <Stack.Screen name="rates" options={{ title: 'Currencies' }} />
+          <Stack.Screen name="widget-settings" options={{ title: 'Widget' }} />
+          <Stack.Screen name="auto-backups" options={{ title: 'Automatic backups' }} />
         </Stack>
         <StatusBar style="auto" />
         <WidgetSync />
         <RatesSync />
         <ReminderSync />
         <SheetsSync />
+        <AutoBackupSync />
         <ShortcutHandler />
         <LockGate />
       </ThemeProvider>

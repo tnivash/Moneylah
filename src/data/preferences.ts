@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { Appearance } from 'react-native';
 import { getLocales } from 'expo-localization';
+import { DEFAULT_WIDGET, type WidgetChoices } from '../core/widgetData';
 import { loadLocal, saveLocal } from './db';
 
 export type ThemeChoice = 'auto' | 'light' | 'dark';
@@ -11,20 +12,31 @@ export interface Preferences {
   theme: ThemeChoice;
   /** null follows the device. */
   clock: ClockChoice | null;
+  widget: WidgetChoices;
+  /** Save a copy of the records on this device every day. */
+  autoBackup: boolean;
 }
 
 const saved = loadLocal<Partial<Preferences>>('preferences') ?? {};
+const widget: Partial<WidgetChoices> = saved.widget ?? {};
 let preferences: Preferences = {
   theme: saved.theme === 'light' || saved.theme === 'dark' ? saved.theme : 'auto',
   clock: saved.clock === '12' || saved.clock === '24' ? saved.clock : null,
+  widget: {
+    main: widget.main === 'spent' || widget.main === 'left' || widget.main === 'net' ? widget.main : DEFAULT_WIDGET.main,
+    details: typeof widget.details === 'boolean' ? widget.details : DEFAULT_WIDGET.details,
+    budgetBar: typeof widget.budgetBar === 'boolean' ? widget.budgetBar : DEFAULT_WIDGET.budgetBar,
+    style: widget.style === 'auto' ? 'auto' : DEFAULT_WIDGET.style,
+  },
+  autoBackup: saved.autoBackup !== false,
 };
 const listeners = new Set<() => void>();
 
 // Applied before the first screen draws, so the app never flashes the other theme.
 Appearance.setColorScheme(preferences.theme);
 
-export function setPreferences(change: Partial<Preferences>) {
-  preferences = { ...preferences, ...change };
+export function setPreferences(change: Partial<Omit<Preferences, 'widget'>> & { widget?: Partial<WidgetChoices> }) {
+  preferences = { ...preferences, ...change, widget: { ...preferences.widget, ...change.widget } };
   saveLocal('preferences', preferences);
   Appearance.setColorScheme(preferences.theme);
   listeners.forEach((listener) => listener());
