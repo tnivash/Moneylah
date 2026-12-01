@@ -18,6 +18,7 @@ Clone with `-b Android` to get the Android version.
 ## Features
 
 - Expenses, income and transfers, with categories and subcategories, including common Singapore bills and installments on iPhone and iPad
+- Note suggestions from your earlier notes
 - List and calendar views
 - Weekly, monthly and yearly statistics
 - Accounts, net worth, credit card statements and payments

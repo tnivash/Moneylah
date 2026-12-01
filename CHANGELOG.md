@@ -21,6 +21,7 @@ Notable changes to Moneylah!. Versions follow [Semantic Versioning](https://semv
 - Theme setting: automatic, light or dark
 - Time format setting: 12-hour or 24-hour
 - Clear all data, keeping your settings
+- Note suggestions from your earlier notes when adding a transaction
 
 ### Fixed
 
