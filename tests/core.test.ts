@@ -15,6 +15,7 @@ import { csvField, localDay, toCsv } from '../src/core/csv.ts';
 import { fromBackup, toBackup } from '../src/core/backup.ts';
 import { account, demoState, initialState } from '../src/core/seed.ts';
 import type { Txn } from '../src/core/types.ts';
+import { noteSuggestions } from '../src/core/notes.ts';
 
 const day = (y: number, m: number, d: number, h = 12) => +new Date(y, m - 1, d, h);
 const txn = (id: string, over: Partial<Txn>): Txn => ({
@@ -366,4 +367,28 @@ test('clearing all data deletes every record but keeps the settings', () => {
   assert.deepEqual(cleared.accounts.map((a) => a.id), ['account.cash', 'account.bank']);
   assert.deepEqual(cleared.categories, initialState('SGD').categories);
   assert.deepEqual(cleared.settings, { ...start.settings, lastBackup: 0, categorySet: 0, ratesUpdated: 0 });
+});
+
+test('note suggestions narrow as you type and favour the chosen category', () => {
+  const at = (day: number) => new Date(2026, 10, day, 12).getTime();
+  const txn = (id: string, kind: 'expense' | 'income', day: number, note: string, categoryId: string | null) => ({ id, kind, date: at(day), amount: 100, toAmount: 0, baseAmount: 100, baseCurrency: 'SGD', note, accountId: 'account.cash', toAccountId: null, categoryId });
+  const txns = [
+    txn('1', 'expense', 1, 'Lunch', 'expense.Food.Dining out'),
+    txn('2', 'expense', 2, 'lunch ', 'expense.Food.Dining out'),
+    txn('3', 'expense', 3, 'Grab to work', 'expense.Transport.Taxi'),
+    txn('4', 'expense', 4, 'Grab to work', 'expense.Transport.Taxi'),
+    txn('5', 'expense', 5, 'Grab to work', 'expense.Transport.Taxi'),
+    txn('6', 'income', 6, 'Monthly pay', 'income.Salary'),
+    txn('7', 'expense', 7, 'A very long note that describes one particular purchase in detail', null),
+    txn('8', 'expense', 8, 'Cinema with Lunch money', 'expense.Entertainment'),
+  ];
+  // Most used first, merged regardless of case, latest spelling kept; other kinds and long notes left out.
+  assert.deepEqual(noteSuggestions(txns, 'expense', '', null).map((s) => s.note), ['Grab to work', 'lunch', 'Cinema with Lunch money']);
+  // Typed text narrows; notes starting with it come first; an exact match isn't offered again.
+  assert.deepEqual(noteSuggestions(txns, 'expense', 'lun', null).map((s) => s.note), ['lunch', 'Cinema with Lunch money']);
+  assert.deepEqual(noteSuggestions(txns, 'expense', 'Lunch', null).map((s) => s.note), ['Cinema with Lunch money']);
+  // The chosen category ranks its own notes first, and each carries the category last used with it.
+  const food = noteSuggestions(txns, 'expense', '', (id) => !!id?.startsWith('expense.Food'));
+  assert.deepEqual(food[0], { note: 'lunch', categoryId: 'expense.Food.Dining out' });
+  assert.deepEqual(noteSuggestions(txns, 'income', '', null), [{ note: 'Monthly pay', categoryId: 'income.Salary' }]);
 });

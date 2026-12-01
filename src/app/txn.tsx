@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { randomUUID } from 'expo-crypto';
 import { remove, upsert } from '../core/actions';
+import { rootCategory } from '../core/ledger';
 import { convertAt, digits, format, parseAmount, plain, rateBetween } from '../core/money';
+import { noteSuggestions } from '../core/notes';
 import type { TxnKind } from '../core/types';
 import { pickerLocale } from '../data/preferences';
 import { allowReminders } from '../data/reminders';
@@ -130,6 +132,19 @@ export default function TxnForm() {
   const remembered = !state.settings.autoRates && !existing && target !== null && unit === base && typedRate !== null && Number.isFinite(typedRate) && typedRate > 0;
   const rateField = target === null ? null : <Field label={`1 ${unit} in ${other}`} value={rateShown()} onChangeText={typeRate} keyboardType="decimal-pad" placeholder="Exchange rate" />;
 
+  // Earlier notes, narrowed by what is typed and ranked by the chosen category.
+  const suggestions = useMemo(() => {
+    const others = state.txns.filter((t) => t.id !== existing?.id);
+    const inCategory = rootId && kind !== 'transfer' ? (id: string | null) => rootCategory(id, categories)?.id === rootId : null;
+    return noteSuggestions(others, kind, note, inCategory);
+  }, [state.txns, existing, kind, note, rootId, categories]);
+  /** Fills the note, and the category last used with it if none is chosen yet. */
+  const useSuggestion = (text: string) => {
+    const picked = suggestions.find((s) => s.note === text);
+    setNote(text);
+    if (picked?.categoryId && !categoryId && kind !== 'transfer' && categories.get(picked.categoryId)?.kind === kind) setCategoryId(picked.categoryId);
+  };
+
   const isLoan = kind === 'transfer' && (from?.kind === 'person' || to?.kind === 'person');
   const canBeDue = isLoan && existing?.loan !== 'repayment';
 
@@ -211,7 +226,10 @@ export default function TxnForm() {
         {kind === 'transfer' && !existing && !payCard ? <Card><Row icon="people" title="Lend or borrow money" subtitle="With a person and a return date" onPress={() => router.replace('/loan')} /></Card> : null}
         {remembered ? <Note>This rate will be saved for your next {other} entries.</Note> : null}
         {payCard && to ? <Note>Still to pay: {format(Number(params.amount), to.currency)}</Note> : null}
-        <Card><Field label="Note" value={note} onChangeText={setNote} placeholder="Optional" maxLength={500} /></Card>
+        <Card>
+          <Field label="Note" value={note} onChangeText={setNote} placeholder="Optional" maxLength={500} />
+          {suggestions.length ? <Chips value={null as string | null} onChange={(v) => { if (v) useSuggestion(v); }} options={suggestions.map((s) => ({ value: s.note, label: s.note }))} /> : null}
+        </Card>
         {existing ? (
           <Button kind="danger" title="Delete" onPress={() => confirm('Delete transaction?', 'This cannot be undone.', 'Delete', () => { if (update((s) => remove(s, 'txns', existing.id))) router.back(); })} />
         ) : null}
