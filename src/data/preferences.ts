@@ -58,10 +58,6 @@ export function clock(): ClockChoice {
 export const formatDateTime = (ms: number) =>
   new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: clock() === '12' });
 
-/** A time such as "14:30" or "2:30 pm". */
-export const formatTime = (ms: number) =>
-  new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: clock() === '12' });
-
 /** The iPhone date picker follows a locale rather than an option. undefined keeps the device's own clock. */
 export function pickerLocale(): string | undefined {
   if (!preferences.clock) return undefined;
