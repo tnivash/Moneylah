@@ -35,7 +35,7 @@ export function useDriveBackup() {
       file = new File(folder, name);
       file.create({ overwrite: true });
     }
-    file.write(toBackup(state));
+    await file.write(toBackup(state));
     update((s) => ({ ...s, settings: { ...s.settings, lastBackup: now.getTime() } }));
     // Android renames a second backup made the same day, so report the name it actually used.
     if (Platform.OS === 'android') Alert.alert('Backup saved', `${decodeURIComponent(file.uri).split('/').pop()} was saved in the folder you picked.`);

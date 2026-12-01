@@ -11,7 +11,8 @@ import { toSheets } from '../../../core/excel';
 import { toXlsx } from '../../../core/xlsx';
 import { addExtraCategories } from '../../../data/extraCategories';
 import { multiCurrency } from '../../../data/features';
-import { clock, setPreferences, usePreferences } from '../../../data/preferences';
+import { listSnapshots, saveSnapshot } from '../../../data/autoBackup';
+import { clock, formatDateTime, setPreferences, usePreferences } from '../../../data/preferences';
 import { setSheetsConfig, sheetsStatus, useSheetsConfig } from '../../../data/sheets';
 import { useLedger } from '../../../data/store';
 import { backupStatus, useDriveBackup } from '../../../ui/driveBackup';
@@ -39,7 +40,7 @@ async function share(name: string, content: string | Uint8Array, mimeType: strin
   const file = new File(Paths.cache, name);
   file.create({ overwrite: true });
   try {
-    file.write(content);
+    await file.write(content);
     await Sharing.shareAsync(file.uri, { mimeType, UTI });
   } finally {
     // Android apps may read the file after sharing returns; it stays in the app's private cache.
@@ -65,12 +66,23 @@ export default function Settings() {
   const preferences = usePreferences();
 
   const clearAll = () =>
-    confirm('Clear all data?', 'All transactions, accounts, people, budgets and categories on this device will be deleted, and Google Sheets backup will be turned off. Your settings are kept. This cannot be undone, so share a backup first if you may need it.', 'Clear all', () => {
-      if (!update((s) => addExtraCategories(resetData(s)))) return;
-      setSheetsConfig({ url: '', error: '', lastAt: 0, checksum: 0 });
-      if (!ios) deleteSharedFiles();
-      Alert.alert('All data cleared');
+    confirm('Clear all data?', 'All transactions, accounts, people, budgets and categories on this device will be deleted, and Google Sheets backup will be turned off. Your settings are kept. A backup is saved first, so you can restore it from Automatic backups.', 'Clear all', () => {
+      void (async () => {
+        await saveSnapshot(state, 'before-clear');
+        if (!update((s) => addExtraCategories(resetData(s)))) return;
+        setSheetsConfig({ url: '', error: '', lastAt: 0, checksum: 0 });
+        if (!ios) deleteSharedFiles();
+        Alert.alert('All data cleared', 'To undo, open Automatic backups and restore the copy saved before clearing.');
+      })().catch(report('Nothing was cleared, because a backup could not be saved first'));
     });
+  const lastSnapshot = (() => {
+    try {
+      return listSnapshots()[0];
+    } catch {
+      return undefined;
+    }
+  })();
+  const autoStatus = !preferences.autoBackup ? 'Off' : lastSnapshot ? `On · last saved ${formatDateTime(lastSnapshot.at)}` : 'On · saved once a day';
 
   // Built when tapped, and async so a failure is reported like the other exports.
   const exportExcel = async () => share(`moneylah-${today}.xlsx`, toXlsx(toSheets(state)), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'org.openxmlformats.spreadsheetml.sheet');
@@ -88,9 +100,12 @@ export default function Settings() {
     const backup = fromBackup(await picked.result.text());
     const restored = multiCurrency ? backup : toSingleCurrency(backup);
     if (!restored) throw new Error(`This backup uses more than one currency (${[...new Set([backup.settings.baseCurrency, ...otherCurrencies(backup)])].join(', ')}). This app uses only one, so it can't restore it.`);
-    confirm('Replace all data?', `The backup holds ${restored.txns.length} transactions. Everything currently in the app will be deleted.`, 'Replace', () => {
-      // The app lock and backup date stay as they are on this device.
-      if (update((s) => addExtraCategories({ ...restored, settings: { ...restored.settings, lockEnabled: s.settings.lockEnabled, lastBackup: s.settings.lastBackup } }))) Alert.alert('Backup restored');
+    confirm('Replace all data?', `The backup holds ${restored.txns.length} transactions. Everything currently in the app will be replaced; a copy is saved first in Automatic backups.`, 'Replace', () => {
+      void (async () => {
+        await saveSnapshot(state, 'before-restore');
+        // The app lock and backup date stay as they are on this device.
+        if (update((s) => addExtraCategories({ ...restored, settings: { ...restored.settings, lockEnabled: s.settings.lockEnabled, lastBackup: s.settings.lastBackup } }))) Alert.alert('Backup restored');
+      })().catch(report('Nothing was restored, because a copy of the current data could not be saved first'));
     });
   };
 
@@ -110,6 +125,9 @@ export default function Settings() {
           <Segmented value={preferences.clock ?? clock()} onChange={(choice) => setPreferences({ clock: choice })} options={[{ value: '12', label: '12-hour (2:30 PM)' }, { value: '24', label: '24-hour (14:30)' }]} />
         </View>
       </Card>
+      <Card title="Widget">
+        <Row icon="apps" title="Home screen widget" subtitle="Choose what it shows and how it looks" onPress={() => router.push('/widget-settings')} />
+      </Card>
       {ios ? (
         <Card title="Shortcuts">
           <Row icon="phone-portrait" title="Back Tap to add a transaction" onPress={showBackTapHelp} />
@@ -126,12 +144,13 @@ export default function Settings() {
       <Card title="Your data">
         <Row icon="grid" title="Export to Excel" onPress={() => void exportExcel().catch(report('Export failed'))} />
         <Row icon="document-text" title="Export CSV" onPress={() => void share(`moneylah-${today}.csv`, toCsv(state), 'text/csv', 'public.comma-separated-values-text').catch(report('Export failed'))} />
+        <Row icon="time" title="Automatic backups" subtitle={autoStatus} onPress={() => router.push('/auto-backups')} />
         <Row icon="cloud-upload" title={backupTitle} subtitle={backupStatus(settings.lastBackup)} onPress={backUp} />
         <Row icon="logo-google" title="Google Sheets backup" subtitle={sheetsStatus(sheets)} onPress={() => router.push('/sheets')} />
         <Row icon="share" title="Share a backup" onPress={() => void share(`moneylah-backup-${today}.json`, toBackup(state), 'application/json', 'public.json').catch(report('Backup failed'))} />
         <Row icon="cloud-download" title="Restore from backup" onPress={() => void restore().catch(report('Restore failed'))} />
       </Card>
-      <Note>Backups are not automatic: tap {backupTitle} and pick {ios ? 'a folder there' : 'where to save it'}. To restore, choose that file. Backup files are not encrypted, so keep them somewhere private.</Note>
+      <Note>Automatic backups stay on this {ios ? 'iPhone' : 'phone'} and are removed if you delete the app. To keep a copy elsewhere, tap {backupTitle} now and then and pick {ios ? 'a folder there' : 'where to save it'}. Backup files are not encrypted, so keep them somewhere private.</Note>
       <Button kind="danger" title="Clear all data" onPress={clearAll} />
       {__DEV__ ? (
         <Card title="Development">

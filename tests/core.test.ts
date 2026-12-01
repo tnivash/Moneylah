@@ -17,6 +17,8 @@ import { account, demoState, initialState } from '../src/core/seed.ts';
 import type { Txn } from '../src/core/types.ts';
 import { changeCurrency, otherCurrencies, toSingleCurrency } from '../src/core/singleCurrency.ts';
 import { noteSuggestions } from '../src/core/notes.ts';
+import { DEFAULT_WIDGET, widgetProps, type WidgetChoices } from '../src/core/widgetData.ts';
+import { needsDaily, parseSnapshotName, snapshotName, toDelete } from '../src/core/autoBackup.ts';
 
 const day = (y: number, m: number, d: number, h = 12) => +new Date(y, m - 1, d, h);
 const txn = (id: string, over: Partial<Txn>): Txn => ({
@@ -419,4 +421,43 @@ test('note suggestions narrow as you type and favour the chosen category', () =>
   const food = noteSuggestions(txns, 'expense', '', (id) => !!id?.startsWith('expense.Food'));
   assert.deepEqual(food[0], { note: 'lunch', categoryId: 'expense.Food.Dining out' });
   assert.deepEqual(noteSuggestions(txns, 'income', '', null), [{ note: 'Monthly pay', categoryId: 'income.Salary' }]);
+});
+
+test('the widget shows the chosen main number, details and budget', () => {
+  const now = new Date(2026, 10, 20, 18).getTime();
+  const state = demoState('SGD', now);
+  const period = periodOf('month', now, 1, 1);
+  const expense = totals(state.txns.filter(inPeriod(period)), converterFor(state), byId(state.accounts)).expense;
+  const show = (choices: Partial<WidgetChoices>, s = state) => widgetProps(s, period, now, 'November', { ...DEFAULT_WIDGET, ...choices });
+
+  const standard = show({});
+  assert.equal(standard.label, 'In hand');
+  assert.deepEqual([standard.aLabel, standard.bLabel], ['Spent', 'Income']);
+  assert.equal(standard.aValue, format(expense, 'SGD'));
+  assert.ok(standard.budget > 0 && /% of/.test(standard.budgetText));
+
+  const spending = show({ main: 'spent' });
+  assert.equal(spending.value, format(expense, 'SGD'));
+  assert.deepEqual([spending.aLabel, spending.bLabel], ['In hand', 'Income']);
+
+  const bare = show({ main: 'left', details: false, budgetBar: false });
+  assert.deepEqual([bare.aLabel, bare.bLabel, bare.budget], ['', '', -1]);
+  assert.match(bare.label, /^(Budget left|Over budget)$/);
+
+  const hidden = show({ main: 'net' }, { ...state, settings: { ...state.settings, hideWidgetAmounts: true } });
+  assert.deepEqual([hidden.value, hidden.tone, hidden.budget], ['••••', 'plain', -1]);
+  assert.deepEqual([show({ main: 'left' }, { ...state, budgets: [] }).value, show({}, { ...state, budgets: [] }).budget], ['No budget', -1]);
+});
+
+test('automatic backup names sort by time, and only the newest are kept', () => {
+  const morning = new Date(2026, 11, 1, 9, 5).getTime();
+  assert.equal(snapshotName(morning, 'daily'), 'moneylah-auto-2026-12-01-0905.json');
+  assert.equal(snapshotName(morning, 'before-clear'), 'moneylah-auto-2026-12-01-0905-before-clear.json');
+  assert.deepEqual(parseSnapshotName('moneylah-auto-2026-12-01-0905-before-restore.json'), { day: '2026-12-01', at: morning, reason: 'before-restore' });
+  assert.equal(parseSnapshotName('moneylah-backup-2026-12-01.json'), null);
+
+  const names = ['moneylah-auto-2026-11-29-2010.json', 'moneylah-auto-2026-11-30-0800.json', 'moneylah-auto-2026-12-01-0905-before-clear.json', 'notes.txt'];
+  assert.equal(needsDaily(names, morning), true);
+  assert.equal(needsDaily([...names, 'moneylah-auto-2026-12-01-0700.json'], morning), false);
+  assert.deepEqual(toDelete(names, 2), ['moneylah-auto-2026-11-29-2010.json']);
 });
