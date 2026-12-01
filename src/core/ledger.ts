@@ -150,7 +150,8 @@ export function clampedDay(day: number, year: number, month: number): Date {
   return new Date(year, month, Math.min(Math.max(day, 1), length));
 }
 
-export function cardStatement(card: Account, txns: Txn[], now = Date.now()): CardStatement {
+/** `paidBy` counts payments dated up to then, which may be later than `now`. */
+export function cardStatement(card: Account, txns: Txn[], now = Date.now(), paidBy = now): CardStatement {
   const today = new Date(now);
   const y = today.getFullYear();
   const m = today.getMonth();
@@ -166,12 +167,12 @@ export function cardStatement(card: Account, txns: Txn[], now = Date.now()): Car
   let paid = 0;
   let newCharges = 0;
   for (const t of txns) {
-    if (t.date <= closeEnd || t.date > now) continue;
-    if (t.kind === 'transfer' && t.toAccountId === card.id) paid += t.toAmount;
-    if (t.accountId === card.id) {
-      if (t.kind === 'income') paid += t.amount;
-      else newCharges += t.amount;
+    if (t.date <= closeEnd) continue;
+    if (t.date <= paidBy) {
+      if (t.kind === 'transfer' && t.toAccountId === card.id) paid += t.toAmount;
+      if (t.kind === 'income' && t.accountId === card.id) paid += t.amount;
     }
+    if (t.date <= now && t.kind !== 'income' && t.accountId === card.id) newCharges += t.amount;
   }
   return { closeDate: closeEnd, nextCloseDate: +nextClose, dueDate: +due, statementAmount, remaining: Math.max(0, statementAmount - paid), newCharges };
 }

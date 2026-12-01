@@ -10,6 +10,7 @@ import { StoreProvider } from '../data/store';
 import { ShortcutHandler } from '../shortcuts/ShortcutHandler';
 import { LockGate } from '../ui/LockGate';
 import { glassHeader } from '../ui/headers';
+import { Recovery } from '../ui/Recovery';
 import { useTheme } from '../ui/kit';
 import { WidgetSync } from '../widgets/WidgetSync';
 
@@ -19,7 +20,7 @@ export default function RootLayout() {
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const modal = { presentation: 'modal' } as const;
   return (
-    <StoreProvider>
+    <StoreProvider recovery={Recovery}>
       <ThemeProvider value={{ ...base, colors: { ...base.colors, primary: theme.accent, background: theme.bg, text: theme.text, border: theme.line } }}>
         <Stack screenOptions={glassHeader}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Back' }} />

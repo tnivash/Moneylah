@@ -32,7 +32,9 @@ Clone with `-b Android` to get the Android version.
 - Spending analytics by category, with changes, daily averages and subcategories
 - Budget left and a month-end spending projection
 - Excel and CSV export, manual backup to iCloud Drive and restore
-- Automatic daily backups on the phone, plus a copy before clearing or restoring data
+- Automatic daily backups on the phone, kept up to date through the day, plus a copy before clearing or restoring data
+- Recovery from a backup if the saved records can't be opened
+- Reminders on credit card payment due dates
 - Home screen and Lock Screen widgets, with your choice of main number, details and style
 - Optional automatic copy to your own Google Sheet
 - "Add Transaction" shortcut for Back Tap, the Action button and Siri

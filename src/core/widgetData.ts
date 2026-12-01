@@ -1,5 +1,5 @@
 import type { State } from './types.ts';
-import { byId, cashInHand, converterFor, inPeriod, spent, totals, type Period } from './ledger.ts';
+import { byId, cashInHand, converterFor, inPeriod, periodOf, shift, spent, totals, type Period } from './ledger.ts';
 import { format } from './money.ts';
 
 /** The big number: money in hand, spent this cycle, budget left, or income minus spending. */
@@ -85,4 +85,28 @@ export function widgetProps(state: State, period: Period, date: number, title: s
     budget: fraction, budgetText,
     style: choices.style,
   };
+}
+
+/** Enough for weeks of dated entries; the app replaces the list each time it is opened. */
+const MAX_ENTRIES = 30;
+
+/**
+ * What the widget shows now, and from each later moment when it changes without the app being
+ * opened: a new cycle starting, or the day of a transaction dated ahead.
+ */
+export function widgetTimeline(state: State, now: number, title: (period: Period) => string, choices: WidgetChoices): { date: Date; props: WidgetProps }[] {
+  const cycle = (date: number) => periodOf('month', date, 1, state.settings.cycleDay);
+  const days = state.txns.map((t) => new Date(t.date).setHours(0, 0, 0, 0)).filter((day) => day > now);
+  const last = days.reduce((a, b) => Math.max(a, b), now);
+  const starts: number[] = [];
+  let period = cycle(now);
+  do {
+    period = shift(period, 1);
+    starts.push(period.start);
+  } while (period.start < last && starts.length < MAX_ENTRIES);
+  const later = [...new Set([...days, ...starts])].sort((a, b) => a - b);
+  return [now, ...later].slice(0, MAX_ENTRIES).map((date) => {
+    const current = cycle(date);
+    return { date: new Date(date), props: widgetProps(state, current, date, title(current), choices) };
+  });
 }

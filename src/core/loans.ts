@@ -35,11 +35,11 @@ export const isOverdue = (dueDate: number, now = Date.now()) => endOfDay(dueDate
 
 export interface Reminder { id: string; at: number; title: string; body: string }
 
-const REMIND_HOUR = 9;
+export const REMIND_HOUR = 9;
 /** Loans and repayments dated in the future count too, so a reminder exists before the loan date arrives. */
 const AHEAD = 20 * 365 * 86_400_000;
 /** iOS keeps at most 64 pending notifications per app. */
-const LIMIT = 64;
+export const REMINDER_LIMIT = 64;
 
 /** A notification at 9 am on each coming due date. `discreet` leaves names and amounts off the lock screen. */
 export function dueReminders(state: State, discreet: boolean, now = Date.now()): Reminder[] {
@@ -56,5 +56,5 @@ export function dueReminders(state: State, discreet: boolean, now = Date.now()):
       out.push({ id: `due.${due.txnId}`, at, title: discreet ? 'A loan is due today' : status.balance > 0 ? 'Money due back to you' : 'Money you owe is due', body });
     }
   }
-  return out.sort((a, b) => a.at - b.at).slice(0, LIMIT);
+  return out.sort((a, b) => a.at - b.at).slice(0, REMINDER_LIMIT);
 }

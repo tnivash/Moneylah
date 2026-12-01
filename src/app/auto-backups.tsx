@@ -54,7 +54,7 @@ export default function AutoBackups() {
   return (
     <Screen>
       <Card>
-        <Row icon="time" title="Back up automatically" subtitle="Once a day, when you open the app">
+        <Row icon="time" title="Back up automatically" subtitle="One copy a day, updated as you make changes">
           <Switch accessibilityLabel="Back up automatically" value={autoBackup} onValueChange={toggle} />
         </Row>
       </Card>

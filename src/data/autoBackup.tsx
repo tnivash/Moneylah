@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
-import { needsDaily, parseSnapshotName, snapshotName, toDelete, type SnapshotReason } from '../core/autoBackup';
+import { parseSnapshotName, snapshotName, superseded, toDelete, type SnapshotReason } from '../core/autoBackup';
 import { toBackup } from '../core/backup';
+import { localDay } from '../core/csv';
 import type { State } from '../core/types';
 import { usePreferences } from './preferences';
 import { useStore } from './store';
 
 /** About a week of daily copies, plus a few made before clearing or restoring. */
 const KEEP = 10;
+/** Waits for a burst of edits to finish. */
+const DELAY = 3_000;
 
 const folder = () => {
   const dir = new Directory(Paths.document, 'Backups');
@@ -30,26 +33,44 @@ export function listSnapshots(): Snapshot[] {
     .sort((a, b) => b.at - a.at || b.file.name.localeCompare(a.file.name));
 }
 
-/**
- * Saves a copy of the records on this device. A daily copy is made once a day, and only when there
- * are transactions, so clearing the app doesn't push older copies out. Returns whether one was saved.
- */
-export async function saveSnapshot(state: State, reason: SnapshotReason, now = Date.now()): Promise<boolean> {
+let queue: Promise<unknown> = Promise.resolve();
+/** What today's copy holds, so unchanged records aren't written again. */
+let daily: { state: State; day: string } | null = null;
+
+async function write(state: State, reason: SnapshotReason, now: number): Promise<boolean> {
+  const day = localDay(now);
+  if (reason === 'daily' && (state.txns.length === 0 || (daily?.state === state && daily.day === day))) return false;
+  const dir = folder();
+  const name = snapshotName(now, reason);
+  // Written aside first, so a copy cut short never replaces a good one.
+  const partial = new File(dir, `${name}.partial`);
+  partial.create({ overwrite: true });
+  await partial.write(toBackup(state));
+  partial.moveSync(new File(dir, name), { overwrite: true });
+  if (reason === 'daily') daily = { state, day };
   const names = files().map((file) => file.name);
-  if (reason === 'daily' && (state.txns.length === 0 || !needsDaily(names, now))) return false;
-  const file = new File(folder(), snapshotName(now, reason));
-  file.create({ overwrite: true });
-  await file.write(toBackup(state));
-  for (const name of toDelete([...new Set([...names, file.name])], KEEP)) new File(folder(), name).delete();
+  const replaced = superseded(names, name);
+  const old = [...replaced, ...toDelete(names.filter((n) => !replaced.includes(n)), KEEP)];
+  for (const n of old) new File(dir, n).delete();
   return true;
 }
 
-/** Saves the daily copy when the app opens or comes forward on a new day. */
+/**
+ * Saves a copy of the records on this device. There is one daily copy per day, holding the latest
+ * records, and only when there are transactions, so clearing the app doesn't push older copies out.
+ * Copies are written one at a time. Returns whether one was saved.
+ */
+export function saveSnapshot(state: State, reason: SnapshotReason, now = Date.now()): Promise<boolean> {
+  const saved = queue.then(() => write(state, reason, now));
+  queue = saved.catch(() => {});
+  return saved;
+}
+
+/** Keeps today's copy up to date: shortly after changes, and straight away when the app is left. */
 export function AutoBackupSync() {
   const { state } = useStore();
   const { autoBackup } = usePreferences();
   const [activations, setActivations] = useState(0);
-  const hasRecords = state.txns.length > 0;
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') setActivations((n) => n + 1); });
@@ -57,11 +78,15 @@ export function AutoBackupSync() {
   }, []);
 
   useEffect(() => {
-    if (!autoBackup || !hasRecords) return;
-    saveSnapshot(state, 'daily').catch((error: unknown) => console.warn('Automatic backup failed', error));
-    // Only opening the app, coming forward or the first transaction should trigger it, not every edit.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoBackup, activations, hasRecords]);
+    if (!autoBackup) return;
+    const save = () => void saveSnapshot(state, 'daily').catch((error: unknown) => console.warn('Automatic backup failed', error));
+    const timer = setTimeout(save, DELAY);
+    const sub = AppState.addEventListener('change', (s) => { if (s !== 'active') save(); });
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [state, autoBackup, activations]);
 
   return null;
 }

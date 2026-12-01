@@ -13,6 +13,8 @@ Notable changes to Moneylah!. Versions follow [Semantic Versioning](https://semv
 - Widget settings: choose the main number, extra figures, budget bar and a green or light and dark style
 - A redesigned widget, and a Lock Screen widget on iPhone
 - Automatic daily backups on the phone, plus a copy before clearing or restoring data
+- A recovery screen, to restore a backup when the saved records can't be opened
+- Reminders on credit card payment due dates, which can be turned off
 
 ### Fixed
 
@@ -24,6 +26,8 @@ Notable changes to Moneylah!. Versions follow [Semantic Versioning](https://semv
 - An account with spending or income can no longer become a Lent & borrowed account
 - Back Tap and the Add Transaction shortcut now open a new transaction when the app is already running
 - Exports and backups are fully written before they are shared or reported as saved
+- The day's automatic backup includes changes made after opening the app
+- The widget updates on the day of a transaction dated ahead
 
 ## [1.1.0] - 2026-11-27
 

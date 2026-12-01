@@ -15,6 +15,8 @@ export interface Preferences {
   widget: WidgetChoices;
   /** Save a copy of the records on this device every day. */
   autoBackup: boolean;
+  /** Notify on credit card payment due dates. */
+  cardReminders: boolean;
 }
 
 const saved = loadLocal<Partial<Preferences>>('preferences') ?? {};
@@ -29,6 +31,7 @@ let preferences: Preferences = {
     style: widget.style === 'auto' ? 'auto' : DEFAULT_WIDGET.style,
   },
   autoBackup: saved.autoBackup !== false,
+  cardReminders: saved.cardReminders !== false,
 };
 const listeners = new Set<() => void>();
 

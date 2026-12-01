@@ -16,8 +16,9 @@ import { fromBackup, toBackup } from '../src/core/backup.ts';
 import { account, demoState, initialState } from '../src/core/seed.ts';
 import type { Txn } from '../src/core/types.ts';
 import { noteSuggestions } from '../src/core/notes.ts';
-import { DEFAULT_WIDGET, widgetProps, type WidgetChoices } from '../src/core/widgetData.ts';
-import { needsDaily, parseSnapshotName, snapshotName, toDelete } from '../src/core/autoBackup.ts';
+import { DEFAULT_WIDGET, widgetProps, widgetTimeline, type WidgetChoices } from '../src/core/widgetData.ts';
+import { parseSnapshotName, snapshotName, superseded, toDelete } from '../src/core/autoBackup.ts';
+import { allReminders, cardReminders } from '../src/core/reminders.ts';
 
 const day = (y: number, m: number, d: number, h = 12) => +new Date(y, m - 1, d, h);
 const txn = (id: string, over: Partial<Txn>): Txn => ({
@@ -429,7 +430,77 @@ test('automatic backup names sort by time, and only the newest are kept', () => 
   assert.equal(parseSnapshotName('moneylah-backup-2026-12-01.json'), null);
 
   const names = ['moneylah-auto-2026-11-29-2010.json', 'moneylah-auto-2026-11-30-0800.json', 'moneylah-auto-2026-12-01-0905-before-clear.json', 'notes.txt'];
-  assert.equal(needsDaily(names, morning), true);
-  assert.equal(needsDaily([...names, 'moneylah-auto-2026-12-01-0700.json'], morning), false);
   assert.deepEqual(toDelete(names, 2), ['moneylah-auto-2026-11-29-2010.json']);
+});
+
+test("a newer daily copy replaces only the same day's daily copies", () => {
+  const names = ['moneylah-auto-2026-11-30-0800.json', 'moneylah-auto-2026-12-01-0700.json', 'moneylah-auto-2026-12-01-0800-before-clear.json', 'moneylah-auto-2026-12-01-0905.json', 'notes.txt'];
+  assert.deepEqual(superseded(names, 'moneylah-auto-2026-12-01-0905.json'), ['moneylah-auto-2026-12-01-0700.json']);
+  assert.deepEqual(superseded(names, 'moneylah-auto-2026-12-01-0800-before-clear.json'), []);
+});
+
+test('the widget changes on the day of a transaction dated ahead and when a cycle starts', () => {
+  const state = initialState('SGD');
+  state.accounts[0].opening = 100000;
+  state.txns = [txn('1', { amount: 40000, date: day(2026, 12, 10) }), txn('2', { amount: 10000, date: day(2027, 2, 3) })];
+  const entries = widgetTimeline(state, day(2026, 12, 1), (p) => String(new Date(p.start).getMonth() + 1), DEFAULT_WIDGET);
+  assert.deepEqual(entries.map((e) => +e.date), [day(2026, 12, 1), day(2026, 12, 10, 0), day(2027, 1, 1, 0), day(2027, 2, 1, 0), day(2027, 2, 3, 0), day(2027, 3, 1, 0)]);
+  assert.deepEqual(entries.map((e) => e.props.title), ['12', '12', '1', '2', '2', '3']);
+  assert.deepEqual(entries.map((e) => e.props.value), [100000, 60000, 60000, 60000, 50000, 50000].map((v) => format(v, 'SGD')));
+});
+
+test('the widget timeline always covers the next cycle and stays short', () => {
+  const state = initialState('SGD');
+  const title = () => '';
+  assert.deepEqual(widgetTimeline(state, day(2026, 12, 1), title, DEFAULT_WIDGET).map((e) => +e.date), [day(2026, 12, 1), day(2027, 1, 1, 0)]);
+  state.txns = Array.from({ length: 50 }, (_, i) => txn(String(i), { date: day(2026, 12, 2 + i) }));
+  state.txns.push(txn('far', { date: day(2099, 1, 1) }));
+  assert.equal(widgetTimeline(state, day(2026, 12, 1), title, DEFAULT_WIDGET).length, 30);
+});
+
+test('card reminders cover the closed statement and the next one, until paid', () => {
+  const state = initialState('SGD');
+  const card = { ...account('card', 'Visa', 'card', 'SGD'), statementDay: 10, paymentDay: 28 };
+  state.accounts.push(card);
+  state.txns = [
+    txn('1', { accountId: 'card', amount: 10000, date: day(2026, 11, 5) }),
+    txn('2', { accountId: 'card', amount: 3000, date: day(2026, 11, 15) }),
+  ];
+  const now = day(2026, 11, 20);
+  const both = cardReminders(state, false, now);
+  assert.deepEqual(both.map((r) => r.at), [day(2026, 11, 28, 9), day(2026, 12, 28, 9)]);
+  assert.equal(both[0].body, `Pay ${format(10000, 'SGD')} for Visa today.`);
+  assert.equal(both[1].body, `Pay ${format(13000, 'SGD')} for Visa today.`);
+  assert.ok(!cardReminders(state, true, now)[0].body.includes('Visa'));
+
+  // A payment dated ahead but before the due date settles that statement.
+  const pay = (amount: number, d: number) => txn(`pay${d}`, { kind: 'transfer', amount, toAmount: amount, toAccountId: 'card', date: day(2026, 11, d) });
+  state.txns.push(pay(10000, 27));
+  assert.deepEqual(cardReminders(state, false, now).map((r) => r.body), [`Pay ${format(3000, 'SGD')} for Visa today.`]);
+
+  // After 9 am on the due date nothing is scheduled for that statement.
+  state.txns.pop();
+  assert.deepEqual(cardReminders(state, false, day(2026, 11, 28, 10)).map((r) => r.at), [day(2026, 12, 28, 9)]);
+
+  card.archived = true;
+  assert.deepEqual(cardReminders(state, false, now), []);
+});
+
+test('card reminders work for a statement day at the end of short months', () => {
+  const state = initialState('SGD');
+  state.accounts.push({ ...account('card', 'Visa', 'card', 'SGD'), statementDay: 31, paymentDay: 20 });
+  state.txns = [txn('1', { accountId: 'card', date: day(2026, 11, 15) })];
+  assert.deepEqual(cardReminders(state, false, day(2026, 11, 20)).map((r) => r.at), [day(2026, 12, 20, 9)]);
+});
+
+test('card and loan reminders are merged soonest first, and cards can be turned off', () => {
+  const state = initialState('SGD');
+  state.accounts.push({ ...account('card', 'Visa', 'card', 'SGD'), statementDay: 10, paymentDay: 28 }, account('p', 'Alex', 'person', 'SGD'));
+  state.txns = [
+    txn('1', { accountId: 'card', date: day(2026, 11, 5) }),
+    txn('2', { kind: 'transfer', toAccountId: 'p', toAmount: 1000, loan: 'lend', dueDate: day(2026, 12, 15, 0) }),
+  ];
+  const now = day(2026, 11, 20);
+  assert.deepEqual(allReminders(state, { discreet: false, cards: true }, now).map((r) => r.id), ['card.card.2026-11-28', 'due.2', 'card.card.2026-12-28']);
+  assert.deepEqual(allReminders(state, { discreet: false, cards: false }, now).map((r) => r.id), ['due.2']);
 });

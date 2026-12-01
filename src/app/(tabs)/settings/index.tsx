@@ -2,7 +2,7 @@ import { Alert, Linking, Switch, View } from 'react-native';
 import { router } from 'expo-router';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { fromBackup, toBackup } from '../../../core/backup';
+import { toBackup } from '../../../core/backup';
 import { resetData } from '../../../core/actions';
 import { addBillCategories } from '../../../core/billCategories';
 import { localDay, toCsv } from '../../../core/csv';
@@ -12,13 +12,14 @@ import { toXlsx } from '../../../core/xlsx';
 import { clock, setPreferences, usePreferences } from '../../../data/preferences';
 import { listSnapshots, saveSnapshot } from '../../../data/autoBackup';
 import { formatDateTime } from '../../../data/preferences';
+import { allowReminders } from '../../../data/reminders';
 import { setSheetsConfig, sheetsStatus, useSheetsConfig } from '../../../data/sheets';
 import { useLedger } from '../../../data/store';
 import { backupStatus, useDriveBackup } from '../../../ui/driveBackup';
 import { authenticate, canLock } from '../../../ui/LockGate';
+import { pickBackup } from '../../../ui/pickBackup';
 import { Button, Card, confirm, Note, Row, Screen, Segmented } from '../../../ui/kit';
 
-const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 const report = (title: string) => (error: unknown) => Alert.alert(title, error instanceof Error ? error.message : String(error));
 
 const showBackTapHelp = () =>
@@ -67,7 +68,12 @@ export default function Settings() {
       return undefined;
     }
   })();
-  const autoStatus = !preferences.autoBackup ? 'Off' : lastSnapshot ? `On · last saved ${formatDateTime(lastSnapshot.at)}` : 'On · saved once a day';
+  const autoStatus = !preferences.autoBackup ? 'Off' : lastSnapshot ? `On · last saved ${formatDateTime(lastSnapshot.at)}` : 'On · one copy a day';
+
+  const setCardReminders = (on: boolean) => {
+    setPreferences({ cardReminders: on });
+    if (on) void allowReminders().catch(report('Could not turn on reminders'));
+  };
 
   // Built when tapped, and async so a failure is reported like the other exports.
   const exportExcel = async () => share(`moneylah-${today}.xlsx`, toXlsx(toSheets(state)), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'org.openxmlformats.spreadsheetml.sheet');
@@ -79,10 +85,8 @@ export default function Settings() {
   };
 
   const restore = async () => {
-    const picked = await File.pickFileAsync({ mimeTypes: 'application/json' });
-    if (picked.canceled) return;
-    if (picked.result.size > MAX_BACKUP_BYTES) throw new Error('The file is too large to be a backup.');
-    const restored = fromBackup(await picked.result.text());
+    const restored = await pickBackup();
+    if (!restored) return;
     confirm('Replace all data?', `The backup holds ${restored.txns.length} transactions. Everything currently in the app will be replaced; a copy is saved first in Automatic backups.`, 'Replace', () => {
       void (async () => {
         await saveSnapshot(state, 'before-restore');
@@ -110,6 +114,11 @@ export default function Settings() {
       </Card>
       <Card title="Widget">
         <Row icon="apps" title="Home screen widget" subtitle="Choose what it shows and how it looks" onPress={() => router.push('/widget-settings')} />
+      </Card>
+      <Card title="Reminders">
+        <Row icon="notifications" title="Card payment reminders" subtitle="At 9 am on each due date">
+          <Switch accessibilityLabel="Card payment reminders" value={preferences.cardReminders} onValueChange={setCardReminders} />
+        </Row>
       </Card>
       <Card title="Shortcuts">
         <Row icon="phone-portrait" title="Back Tap to add a transaction" onPress={showBackTapHelp} />

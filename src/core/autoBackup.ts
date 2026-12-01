@@ -19,12 +19,15 @@ export function parseSnapshotName(name: string): { day: string; at: number; reas
   return { day: `${y}-${mo}-${d}`, at: +new Date(Number(y), Number(mo) - 1, Number(d), Number(h), Number(min)), reason: (reason as SnapshotReason | undefined) ?? 'daily' };
 }
 
-/** Whether today's daily copy still has to be saved. */
-export const needsDaily = (names: string[], now: number) =>
-  !names.some((name) => {
+/** Earlier daily copies of the same day, which `latest` takes the place of. */
+export function superseded(names: string[], latest: string): string[] {
+  const newest = parseSnapshotName(latest);
+  if (newest?.reason !== 'daily') return [];
+  return names.filter((name) => {
     const info = parseSnapshotName(name);
-    return info?.reason === 'daily' && info.day === localDay(now);
+    return name !== latest && info?.reason === 'daily' && info.day === newest.day;
   });
+}
 
 /** Backups beyond the newest `keep`, to be removed. Other files are left alone. */
 export const toDelete = (names: string[], keep: number) => names.filter((name) => parseSnapshotName(name)).sort().reverse().slice(keep);

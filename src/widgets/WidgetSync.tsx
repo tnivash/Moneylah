@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
-import { periodOf, shift } from '../core/ledger';
-import { widgetProps } from '../core/widgetData';
+import { widgetTimeline } from '../core/widgetData';
 import { usePreferences } from '../data/preferences';
 import { useStore } from '../data/store';
 import { periodTitle } from '../ui/periods';
@@ -19,15 +18,8 @@ export function WidgetSync() {
   }, []);
 
   useEffect(() => {
-    const now = Date.now();
-    const month = periodOf('month', now, 1, state.settings.cycleDay);
-    const next = shift(month, 1);
     try {
-      MonthWidget.updateTimeline([
-        { date: new Date(now), props: widgetProps(state, month, now, periodTitle(month), widget) },
-        // The new cycle starts on time even if the app isn't opened.
-        { date: new Date(next.start), props: widgetProps(state, next, next.start, periodTitle(next), widget) },
-      ]);
+      MonthWidget.updateTimeline(widgetTimeline(state, Date.now(), periodTitle, widget));
     } catch (error) {
       console.warn('Widget update failed', error);
     }

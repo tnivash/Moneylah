@@ -2,6 +2,8 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { balance, cardStatement, endOfDay } from '../../core/ledger';
 import { isOverdue, loanStatus } from '../../core/loans';
 import { format } from '../../core/money';
+import { usePreferences } from '../../data/preferences';
+import { allowReminders, useRemindersBlocked } from '../../data/reminders';
 import { useLedger } from '../../data/store';
 import { Button, Card, Note, Row, Screen, useTheme } from '../../ui/kit';
 import { TxnRow } from '../../ui/TxnRow';
@@ -12,6 +14,8 @@ export default function AccountDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { state, accounts } = useLedger();
   const theme = useTheme();
+  const { cardReminders } = usePreferences();
+  const blocked = useRemindersBlocked();
   const account = accounts.get(id);
   if (!account) return <Screen><Note>This account no longer exists.</Note></Screen>;
 
@@ -45,6 +49,7 @@ export default function AccountDetail() {
           <Row title="Last statement" subtitle={`Closed ${date(card.closeDate)}`} value={money(card.statementAmount)} />
           <Row title="Still to pay" subtitle={`Due ${date(card.dueDate)}`} value={money(card.remaining)} />
           <Row title="New charges" subtitle={`Next statement ${date(card.nextCloseDate)}`} value={money(card.newCharges)} />
+          {cardReminders && blocked && !account.archived ? <Row icon="notifications-off" title="Turn on payment reminders" subtitle="Notifications aren't allowed yet" onPress={() => void allowReminders().catch(() => {})} /> : null}
         </Card>
       ) : null}
       {card && card.remaining > 0 ? (

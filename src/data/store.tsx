@@ -1,11 +1,11 @@
-import { createContext, use, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, use, useCallback, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { Alert } from 'react-native';
 import { getLocales } from 'expo-localization';
 import type { State } from '../core/types';
 import { demoState, initialState } from '../core/seed';
 import { addBillCategories } from '../core/billCategories';
 import { byId, converterFor } from '../core/ledger';
-import { loadState, saveState } from './db';
+import { loadState, replaceDatabase, saveState } from './db';
 
 function firstState(): State {
   const stored = loadState();
@@ -16,11 +16,41 @@ function firstState(): State {
   return state;
 }
 
+type Loaded = { state: State } | { error: unknown };
+function load(): Loaded {
+  try {
+    return { state: firstState() };
+  } catch (error) {
+    console.warn('Could not open the records', error);
+    return { error };
+  }
+}
+
 type Update = (change: (state: State) => State) => boolean;
 const Context = createContext<{ state: State; update: Update } | null>(null);
 
-export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState(firstState);
+export interface RecoveryProps {
+  error: unknown;
+  retry: () => void;
+  /** Starts a new database holding `state`, keeping the damaged one aside. */
+  replace: (state: State) => void;
+}
+
+/** Shows `recovery` instead of the app when the saved records can't be opened. */
+export function StoreProvider({ children, recovery: Recovery }: { children: ReactNode; recovery: ComponentType<RecoveryProps> }) {
+  const [loaded, setLoaded] = useState(load);
+  if ('state' in loaded) return <Store initial={loaded.state}>{children}</Store>;
+  return (
+    <Recovery
+      error={loaded.error}
+      retry={() => setLoaded(load())}
+      replace={(state) => { replaceDatabase(state); setLoaded(load()); }}
+    />
+  );
+}
+
+function Store({ initial, children }: { initial: State; children: ReactNode }) {
+  const [state, setState] = useState(initial);
   const current = useRef(state);
   /** Saves first, so the screen never shows data that isn't on disk. */
   const update = useCallback<Update>((change) => {

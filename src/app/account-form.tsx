@@ -5,6 +5,8 @@ import { randomUUID } from 'expo-crypto';
 import { accountInUse, removeAccount, upsert } from '../core/actions';
 import { CURRENCIES, parseAmount, plain } from '../core/money';
 import { ACCOUNT_KINDS, type AccountKind } from '../core/types';
+import { usePreferences } from '../data/preferences';
+import { allowReminders } from '../data/reminders';
 import { useLedger } from '../data/store';
 import { accountIcon, accountTitle } from '../ui/accounts';
 import { Button, Card, Chips, confirm, decimalSeparator, Field, Note, Row, Screen } from '../ui/kit';
@@ -13,6 +15,7 @@ export default function AccountForm() {
   const params = useLocalSearchParams<{ id?: string }>();
   const { state, update, accounts } = useLedger();
   const separator = decimalSeparator();
+  const { cardReminders } = usePreferences();
   const [existing] = useState(() => (params.id ? accounts.get(params.id) : undefined));
   const used = existing ? accountInUse(state, existing.id) : false;
   // People only take transfers, so an account with spending or income can't become one.
@@ -46,7 +49,9 @@ export default function AccountForm() {
         statementDay: kind === 'card' ? days[0] : 1, paymentDay: kind === 'card' ? days[1] : 15, creditLimit: kind === 'card' ? limitMinor : 0,
       }),
     );
-    if (ok) router.back();
+    if (!ok) return;
+    if (kind === 'card' && !archived && cardReminders) void allowReminders().catch(() => {});
+    router.back();
   };
 
   return (
