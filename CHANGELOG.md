@@ -15,6 +15,9 @@ Notable changes to Moneylah!. Versions follow [Semantic Versioning](https://semv
 - Google Sheets backup leaves no old cells behind after a smaller backup
 - Lending to an archived person no longer creates a duplicate
 - Loans dated in the future get their due date reminder straight away
+- Recording a repayment leaves an archived person archived
+- Reversing the direction of a saved loan updates its label in exports
+- An account with spending or income can no longer become a Lent & borrowed account
 
 ## [1.1.0] - 2026-11-27
 

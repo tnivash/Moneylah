@@ -54,7 +54,8 @@ export default function LoanForm() {
       ?? state.accounts.find((p) => p.kind === 'person' && p.currency === currency && p.name.trim().toLowerCase() === typed.toLowerCase())
       ?? newAccount(randomUUID(), typed, 'person', currency);
     const saved = update((s) => {
-      const next = !accounts.has(other.id) || other.archived ? upsert(s, 'accounts', { ...other, archived: false }) : s;
+      // New loans restore an archived person; a repayment leaves them archived.
+      const next = !accounts.has(other.id) || (other.archived && !repaying) ? upsert(s, 'accounts', { ...other, archived: false }) : s;
       return upsert(next, 'txns', {
         id: randomUUID(), kind: 'transfer', date: date.getTime(), amount, toAmount: amount,
         baseAmount: converter.convert(amount, currency) ?? 0, baseCurrency: converter.base, note: note.trim(),
