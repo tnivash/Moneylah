@@ -157,7 +157,8 @@ export default function TxnForm() {
         id: existing?.id ?? randomUUID(), kind, date: date.getTime(), amount, toAmount, baseAmount, baseCurrency: base, note: note.trim(),
         accountId: from.id, toAccountId: kind === 'transfer' ? to!.id : null,
         categoryId: kind !== 'transfer' && selected?.kind === kind ? selected.id : null,
-        ...(isLoan && existing?.loan ? { loan: existing.loan } : {}),
+        // Lending and borrowing follow the direction, which may have been changed.
+        ...(isLoan && existing?.loan ? { loan: existing.loan === 'repayment' ? existing.loan : to?.kind === 'person' ? 'lend' as const : 'borrow' as const } : {}),
         ...(canBeDue && dueDate !== null ? { dueDate } : {}),
       });
       return remembered ? upsert(next, 'rates', { id: other, base, rate: Number((1 / typedRate!).toPrecision(10)) }) : next;

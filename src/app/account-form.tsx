@@ -18,6 +18,9 @@ export default function AccountForm() {
   const separator = decimalSeparator();
   const [existing] = useState(() => (params.id ? accounts.get(params.id) : undefined));
   const used = existing ? accountInUse(state, existing.id) : false;
+  // People only take transfers, so an account with spending or income can't become one.
+  const spends = !!existing && state.txns.some((t) => t.kind !== 'transfer' && t.accountId === existing.id);
+  const kinds = ACCOUNT_KINDS.filter((k) => k !== 'person' || !spends);
   const money = (minor: number) => plain(minor, existing?.currency ?? state.settings.baseCurrency, separator);
 
   const [name, setName] = useState(existing?.name ?? '');
@@ -55,7 +58,7 @@ export default function AccountForm() {
       <HeaderButton placement="right" icon="checkmark" label="Save" onPress={save} />
       <Screen>
         <Card><Field label="Name" value={name} onChangeText={setName} placeholder="e.g. Savings" maxLength={60} /></Card>
-        <Card title="Type"><Chips value={kind} onChange={setKind} options={ACCOUNT_KINDS.map((k) => ({ value: k, label: accountTitle(k), icon: accountIcon(k) }))} /></Card>
+        <Card title="Type"><Chips value={kind} onChange={setKind} options={kinds.map((k) => ({ value: k, label: accountTitle(k), icon: accountIcon(k) }))} /></Card>
         {multiCurrency ? (
           <>
             <Card title="Currency"><Chips value={currency} onChange={setCurrency} disabled={used} options={currencies.map((c) => ({ value: c, label: c }))} /></Card>

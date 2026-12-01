@@ -47,6 +47,15 @@ async function share(name: string, content: string | Uint8Array, mimeType: strin
   }
 }
 
+/** Android keeps shared exports and backups in the app's cache until they are cleared. */
+function deleteSharedFiles() {
+  try {
+    for (const item of Paths.cache.list()) if (item instanceof File && item.name.startsWith('moneylah-')) item.delete();
+  } catch (error) {
+    console.warn('Could not remove shared files', error);
+  }
+}
+
 export default function Settings() {
   const { state, update } = useLedger();
   const { settings } = state;
@@ -59,6 +68,7 @@ export default function Settings() {
     confirm('Clear all data?', 'All transactions, accounts, people, budgets and categories on this device will be deleted, and Google Sheets backup will be turned off. Your settings are kept. This cannot be undone, so share a backup first if you may need it.', 'Clear all', () => {
       if (!update((s) => addExtraCategories(resetData(s)))) return;
       setSheetsConfig({ url: '', error: '', lastAt: 0, checksum: 0 });
+      if (!ios) deleteSharedFiles();
       Alert.alert('All data cleared');
     });
 
