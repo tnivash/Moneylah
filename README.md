@@ -53,6 +53,19 @@ A ready-made APK is on the `Android` branch. It is version 1.1.0 for 64-bit ARM 
 
 To build the Android app yourself, see the Android section of the README on the `Android` branch. For iPhone and iPad, see Run it below.
 
+## How to use
+
+![How to use Moneylah: add accounts, record transactions, set your cycle, add budgets, check stats, back up](assets/how-to-use.svg)
+
+1. **Add your accounts.** On the Accounts tab, tap + and add your bank accounts, cash and cards.
+2. **Record transactions.** On the Transactions tab, tap + and enter the amount, category and account. Switch between List and Calendar at the top; in Calendar, + adds to the selected day.
+3. **Set your cycle.** On the Budgets tab, tap Cycle starts on and pick a day, such as payday. Monthly totals and budgets reset on that day.
+4. **Add budgets.** On the Budgets tab, tap + to set a monthly limit for a category.
+5. **Check your spending.** The Stats tab shows weekly, monthly and yearly totals and spending by category.
+6. **Back up.** In Settings > Your data, tap Back up to a folder (Android) or Back up to iCloud Drive (iPhone). Backups are not automatic. Use Restore from backup to bring them back.
+7. **Lock the app.** In Settings > Privacy, turn on the app lock.
+8. **Add the widget.** Long-press your home screen, add a widget and choose Moneylah!.
+
 ## Run it
 
 Needs a Mac with Node 24 or later and Xcode. Expo Go is not enough, because the widget and Face ID need a native build.
