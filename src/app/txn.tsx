@@ -5,6 +5,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { randomUUID } from 'expo-crypto';
 import { remove, upsert } from '../core/actions';
 import { rootCategory } from '../core/ledger';
+import { loanConflict } from '../core/loans';
 import { convertAt, digits, format, parseAmount, plain, rateBetween } from '../core/money';
 import { noteSuggestions } from '../core/notes';
 import type { TxnKind } from '../core/types';
@@ -167,15 +168,18 @@ export default function TxnForm() {
       if (typed === null || typed <= 0) return fail(`Enter the exchange rate or the value in ${base}.`);
       baseAmount = typed;
     }
+    const txn = {
+      id: existing?.id ?? randomUUID(), kind, date: date.getTime(), amount, toAmount, baseAmount, baseCurrency: base, note: note.trim(),
+      accountId: from.id, toAccountId: kind === 'transfer' ? to!.id : null,
+      categoryId: kind !== 'transfer' && selected?.kind === kind ? selected.id : null,
+      // Lending and borrowing follow the direction, which may have been changed.
+      ...(isLoan && existing?.loan ? { loan: existing.loan === 'repayment' ? existing.loan : to?.kind === 'person' ? 'lend' as const : 'borrow' as const } : {}),
+      ...(canBeDue && dueDate !== null ? { dueDate } : {}),
+    };
+    const conflict = isLoan ? loanConflict(state, upsert(state, 'txns', txn).txns) : null;
+    if (conflict) return fail(conflict);
     const saved = update((s) => {
-      const next = upsert(s, 'txns', {
-        id: existing?.id ?? randomUUID(), kind, date: date.getTime(), amount, toAmount, baseAmount, baseCurrency: base, note: note.trim(),
-        accountId: from.id, toAccountId: kind === 'transfer' ? to!.id : null,
-        categoryId: kind !== 'transfer' && selected?.kind === kind ? selected.id : null,
-        // Lending and borrowing follow the direction, which may have been changed.
-        ...(isLoan && existing?.loan ? { loan: existing.loan === 'repayment' ? existing.loan : to?.kind === 'person' ? 'lend' as const : 'borrow' as const } : {}),
-        ...(canBeDue && dueDate !== null ? { dueDate } : {}),
-      });
+      const next = upsert(s, 'txns', txn);
       return remembered ? upsert(next, 'rates', { id: other, base, rate: Number((1 / typedRate!).toPrecision(10)) }) : next;
     });
     if (!saved) return;
@@ -231,7 +235,7 @@ export default function TxnForm() {
           {suggestions.length ? <Chips value={null as string | null} onChange={(v) => { if (v) useSuggestion(v); }} options={suggestions.map((s) => ({ value: s.note, label: s.note }))} /> : null}
         </Card>
         {existing ? (
-          <Button kind="danger" title="Delete" onPress={() => confirm('Delete transaction?', 'This cannot be undone.', 'Delete', () => { if (update((s) => remove(s, 'txns', existing.id))) router.back(); })} />
+          <Button kind="danger" title="Delete" onPress={() => confirm('Delete transaction?', 'This cannot be undone.', 'Delete', () => { const conflict = loanConflict(state, remove(state, 'txns', existing.id).txns); if (conflict) return Alert.alert('Cannot delete', conflict); if (update((s) => remove(s, 'txns', existing.id))) router.back(); })} />
         ) : null}
       </Screen>
     </>

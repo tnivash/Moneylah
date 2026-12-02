@@ -49,6 +49,13 @@ export default function LoanForm() {
     if (amount === null || amount <= 0) return fail('Enter an amount greater than zero.');
     if (repaying && amount > Math.abs(owed)) return fail(`Only ${format(Math.abs(owed), currency)} is outstanding.`);
     if (!repaying && dueDate !== null && dueDate < new Date(date).setHours(0, 0, 0, 0)) return fail('The due date is before the date of the loan.');
+    // Borrowing from someone who owes you (or lending to someone you owe) would quietly shrink that loan: that is a repayment.
+    if (!repaying && person) {
+      const standing = loanStatus(person, state.txns).balance;
+      if ((type === 'borrow' && standing > 0) || (type === 'lend' && standing < 0)) {
+        return fail(`${person.name} ${standing > 0 ? 'owes you' : 'is owed by you'} ${format(Math.abs(standing), currency)}. Use Record repayment to reduce it.`);
+      }
+    }
     // The same name in the same currency is the same person, even if archived.
     const other = person
       ?? state.accounts.find((p) => p.kind === 'person' && p.currency === currency && p.name.trim().toLowerCase() === typed.toLowerCase())
