@@ -43,6 +43,8 @@ Not included yet: iCloud sync and automatic iCloud backup (both need a paid Appl
 
 ## Install on Android
 
+![Install Moneylah on Android in three steps: download the APK, allow unknown apps, tap Install then Open](assets/android-install.svg)
+
 A ready-made APK is on the `Android` branch. It is version 1.1.0 for 64-bit ARM phones, signed with the debug key, so treat it as a test build.
 
 1. On your phone, open [apk/Moneylah.apk](https://github.com/tnivash/Moneylah/blob/Android/apk/Moneylah.apk) and tap the download button.
