@@ -56,7 +56,7 @@ export default function Transactions() {
           <SummaryRow items={[
             { label: 'Income', value: money(sum.income), color: theme.income },
             { label: 'Expense', value: money(sum.expense), color: theme.expense },
-            { label: 'Total', value: money(sum.income - sum.expense) },
+            { label: 'Total', value: money(sum.income - sum.expense - sum.lent) },
           ]} />
         </Card>
         {sum.unconverted > 0 ? <Note warn>{sum.unconverted} transaction(s) left out of totals: add an exchange rate in Settings.</Note> : null}

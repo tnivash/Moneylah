@@ -31,6 +31,22 @@ export function loanStatus(person: Account, txns: Txn[], now = Date.now()): Loan
   return { balance: total, open };
 }
 
+/**
+ * Editing or deleting a loan must not cut it below what has already been repaid: that would flip who owes whom.
+ * Returns a message naming the person, or null when the change is fine.
+ */
+export function loanConflict(state: State, nextTxns: Txn[]): string | null {
+  for (const person of state.accounts) {
+    if (person.kind !== 'person') continue;
+    const before = balance(person, state.txns);
+    const after = balance(person, nextTxns);
+    if ((before > 0 && after < 0) || (before < 0 && after > 0)) {
+      return `${person.name} has already repaid more than this. Reduce the repayments first.`;
+    }
+  }
+  return null;
+}
+
 export const isOverdue = (dueDate: number, now = Date.now()) => endOfDay(dueDate) < now;
 
 export interface Reminder { id: string; at: number; title: string; body: string }

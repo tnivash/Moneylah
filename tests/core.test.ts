@@ -152,7 +152,7 @@ test('balances, totals and transfers', () => {
   ];
   assert.equal(balance(cash, list), 2000);
   assert.equal(balance(bank, list), 2000);
-  assert.deepEqual(totals(list, converterFor(s), byId(s.accounts)), { income: 5000, expense: 1000, unconverted: 0 });
+  assert.deepEqual(totals(list, converterFor(s), byId(s.accounts)), { income: 5000, expense: 1000, unconverted: 0, lent: 0 });
 });
 
 test("today's balance counts all of today and nothing dated later", () => {
@@ -167,7 +167,7 @@ test('repayments settle the oldest loans first and reminders follow what is stil
   const alex = account('alex', 'Alex', 'person', 'SGD');
   s.accounts.push(alex);
   const move = (id: string, from: string, to: string, amount: number, date: number, over: Partial<Txn> = {}) =>
-    txn(id, { kind: 'transfer', accountId: from, toAccountId: to, amount, toAmount: amount, date, ...over });
+    txn(id, { kind: 'transfer', accountId: from, toAccountId: to, amount, toAmount: amount, baseAmount: amount, date, ...over });
   s.txns = [
     move('a', 'account.bank', 'alex', 5000, day(2026, 11, 1), { loan: 'lend', dueDate: day(2026, 11, 20, 0) }),
     move('b', 'account.bank', 'alex', 3000, day(2026, 11, 10), { loan: 'lend', dueDate: day(2026, 12, 5, 0) }),
@@ -183,8 +183,8 @@ test('repayments settle the oldest loans first and reminders follow what is stil
   assert.doesNotMatch(JSON.stringify(dueReminders(s, true, now)), /Alex|20\.00/);
   assert.equal(dueReminders(s, false, day(2026, 12, 5, 10)).length, 0);
   assert.ok(isOverdue(day(2026, 11, 20, 0), now) && !isOverdue(day(2026, 11, 27, 0), now));
-  // Lending is a transfer, so it is neither income nor spending, and money in hand goes down.
-  assert.deepEqual(totals(s.txns, converterFor(s), byId(s.accounts)), { income: 0, expense: 0, unconverted: 0 });
+  // Lending is a transfer, so it is neither income nor spending, but it is money handed out: net 2000 still lent.
+  assert.deepEqual(totals(s.txns, converterFor(s), byId(s.accounts)), { income: 0, expense: 0, unconverted: 0, lent: 2000 });
   assert.equal(cashInHand(s, converterFor(s), now).amount, -2000);
   assert.deepEqual(fromBackup(toBackup(s)), s);
 });
@@ -204,7 +204,7 @@ test('unknown rates are reported rather than guessed', () => {
   const s = initialState('SGD');
   s.accounts.push(account('eur', 'Euro', 'cash', 'EUR'));
   const t = txn('1', { accountId: 'eur', baseCurrency: 'USD' });
-  assert.deepEqual(totals([t], converterFor(s), byId(s.accounts)), { income: 0, expense: 0, unconverted: 1 });
+  assert.deepEqual(totals([t], converterFor(s), byId(s.accounts)), { income: 0, expense: 0, unconverted: 1, lent: 0 });
 });
 
 test('subcategories roll up into breakdowns and budgets', () => {
