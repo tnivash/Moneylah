@@ -41,6 +41,16 @@ Clone with `-b Android` to get the Android version.
 
 Not included yet: iCloud sync and automatic iCloud backup (both need a paid Apple Developer account), and viewing your data on a PC over Wi-Fi.
 
+## Install on Android
+
+A ready-made APK is on the `Android` branch. It is version 1.1.0 for 64-bit ARM phones, signed with the debug key, so treat it as a test build.
+
+1. On your phone, open [apk/Moneylah.apk](https://github.com/tnivash/Moneylah/blob/Android/apk/Moneylah.apk) and tap the download button.
+2. Open the downloaded file. If Android asks, allow your browser or Files app to install unknown apps.
+3. Tap **Install**, then **Open**.
+
+To build the Android app yourself, see the Android section of the README on the `Android` branch. For iPhone and iPad, see Run it below.
+
 ## Run it
 
 Needs a Mac with Node 24 or later and Xcode. Expo Go is not enough, because the widget and Face ID need a native build.
