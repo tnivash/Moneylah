@@ -15,11 +15,11 @@ const int: Check = (v) => Number.isSafeInteger(v);
 const nullableId: Check = (v) => v === null || id(v);
 const oneOf = (...options: string[]): Check => (v) => options.includes(v as string);
 /** Fields added later, which older records don't have. */
-const optional = new Set(['loan', 'dueDate']);
+const optional = new Set(['loan', 'dueDate', 'emoji']);
 
 const SCHEMA: Record<'accounts' | 'categories' | 'txns' | 'budgets' | 'rates', Record<string, Check>> = {
   accounts: { id, name: str, kind: oneOf(...ACCOUNT_KINDS), currency: isCurrencyCode, opening: amount, includeInTotal: bool, archived: bool, statementDay: int, paymentDay: int, creditLimit: amount },
-  categories: { id, name: str, icon: str, kind: oneOf('expense', 'income'), parentId: nullableId, order: int },
+  categories: { id, name: str, icon: str, emoji: str, kind: oneOf('expense', 'income'), parentId: nullableId, order: int },
   txns: { id, kind: oneOf(...TXN_KINDS), date: int, amount, toAmount: amount, baseAmount: amount, baseCurrency: isCurrencyCode, note: str, accountId: id, toAccountId: nullableId, categoryId: nullableId, loan: oneOf('lend', 'borrow', 'repayment'), dueDate: int },
   budgets: { id, amount, currency: isCurrencyCode, categoryId: nullableId },
   rates: { id: isCurrencyCode, base: isCurrencyCode, rate: (v) => typeof v === 'number' && Number.isFinite(v) && v > 0 },

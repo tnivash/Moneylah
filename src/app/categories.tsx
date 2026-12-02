@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
+import { withEmoji } from '../core/ledger';
 import { useLedger } from '../data/store';
 import { Card, Row, Screen, Segmented } from '../ui/kit';
 
@@ -17,9 +18,9 @@ export default function Categories() {
       <Segmented value={kind} onChange={setKind} options={[{ value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }]} />
       {sorted.filter((c) => !c.parentId).map((root) => (
         <Card key={root.id}>
-          <Row icon={root.icon} title={root.name} onPress={() => edit(root.id)} />
+          <Row icon={root.icon} title={withEmoji(root)} onPress={() => edit(root.id)} />
           {sorted.filter((c) => c.parentId === root.id).map((c) => (
-            <View key={c.id} style={{ paddingLeft: 28 }}><Row icon={c.icon} title={c.name} onPress={() => edit(c.id)} /></View>
+            <View key={c.id} style={{ paddingLeft: 28 }}><Row icon={c.icon} title={withEmoji(c)} onPress={() => edit(c.id)} /></View>
           ))}
         </Card>
       ))}

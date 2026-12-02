@@ -1,6 +1,6 @@
 import { Pressable, View } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { categoryName, forecast, isWithin, spent } from '../../../core/ledger';
+import { categoryLabel, forecast, isWithin, spent } from '../../../core/ledger';
 import { format } from '../../../core/money';
 import type { Txn } from '../../../core/types';
 import { useLedger } from '../../../data/store';
@@ -27,7 +27,7 @@ export default function Budgets() {
         {isCurrent ? <Outlook /> : null}
         {sorted.map((budget) => {
           const used = spent(budget, state.txns, month, converter, accounts, categories);
-          const name = budget.categoryId ? categoryName(budget.categoryId, categories) : 'All spending';
+          const name = budget.categoryId ? categoryLabel(budget.categoryId, categories) : 'All spending';
           const money = (v: number) => format(v, budget.currency);
           const fraction = used === null || budget.amount <= 0 ? 0 : used / budget.amount;
           // The overall budget's projection is already shown above.

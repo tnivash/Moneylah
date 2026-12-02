@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { breakdown, forecast, inPeriod, periodDays, periodOf, previousComparable, rootCategory, shift, spent, totals, type PeriodUnit } from '../core/ledger';
+import { breakdown, forecast, inPeriod, periodDays, periodOf, previousComparable, rootCategory, shift, spent, totals, withEmoji, type PeriodUnit } from '../core/ledger';
 import { format } from '../core/money';
 import type { Txn } from '../core/types';
 import { useLedger } from '../data/store';
@@ -39,7 +39,7 @@ export default function CategoryStats() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: category?.name ?? 'Uncategorised' }} />
+      <Stack.Screen options={{ title: category ? withEmoji(category) : 'Uncategorised' }} />
       <Card title={periodTitle(period)}>
         <Row title="Total" value={money(total)} valueColor={color} />
         <Row title="Average per day" value={money(Math.round(total / (running ? days.elapsed : days.total)))} />
@@ -54,7 +54,7 @@ export default function CategoryStats() {
           {parts.map((p) => (
             <View key={p.id} style={{ gap: 6, paddingVertical: 8 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <T>{p.id === id ? 'No subcategory' : p.name}</T>
+                <T>{p.id === id ? 'No subcategory' : withEmoji(p)}</T>
                 <T>{money(p.amount)}</T>
               </View>
               <Bar fraction={p.amount / total} color={theme.accent} />

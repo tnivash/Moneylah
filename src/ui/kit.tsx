@@ -79,7 +79,7 @@ export function Card({ title, children }: { title?: string; children: ReactNode 
   );
 }
 
-export function Row({ icon, title, subtitle, value, valueColor, onPress, children }: { icon?: string; title: string; subtitle?: string; value?: string; valueColor?: string; onPress?: () => void; children?: ReactNode }) {
+export function Row({ icon, title, subtitle, detail, value, valueColor, onPress, children }: { icon?: string; title: string; subtitle?: string; detail?: string; value?: string; valueColor?: string; onPress?: () => void; children?: ReactNode }) {
   const theme = useTheme();
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} style={({ pressed }) => [styles.row, pressed && { opacity: 0.5 }]}>
@@ -87,6 +87,7 @@ export function Row({ icon, title, subtitle, value, valueColor, onPress, childre
       <View style={{ flex: 1 }}>
         <T>{title}</T>
         {subtitle ? <T dim size={13}>{subtitle}</T> : null}
+        {detail ? <T dim size={12}>{detail}</T> : null}
       </View>
       {value !== undefined ? <T color={valueColor}>{value}</T> : null}
       {children}
