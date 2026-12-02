@@ -3,7 +3,7 @@ import { Alert, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { remove, upsert } from '../core/actions';
-import { rootCategory } from '../core/ledger';
+import { rootCategory, withEmoji } from '../core/ledger';
 import { loanConflict } from '../core/loans';
 import { convertAt, digits, format, parseAmount, plain, rateBetween } from '../core/money';
 import { noteSuggestions } from '../core/notes';
@@ -213,10 +213,10 @@ export default function TxnForm() {
           </Card>
         ) : (
           <Card title="Category">
-            <Chips value={rootId} onChange={setCategoryId} options={roots.map((c) => ({ value: c.id, label: c.name, icon: c.icon }))} />
+            <Chips value={rootId} onChange={setCategoryId} options={roots.map((c) => ({ value: c.id, label: withEmoji(c), icon: c.icon }))} />
             {selected?.kind === kind && children.length ? (
               <View>
-                <Chips value={categoryId} onChange={setCategoryId} options={[{ value: rootId, label: 'General' }, ...children.map((c) => ({ value: c.id, label: c.name, icon: c.icon }))]} />
+                <Chips value={categoryId} onChange={setCategoryId} options={[{ value: rootId, label: 'General' }, ...children.map((c) => ({ value: c.id, label: withEmoji(c), icon: c.icon }))]} />
               </View>
             ) : null}
           </Card>

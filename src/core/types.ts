@@ -23,6 +23,8 @@ export interface Category {
   id: string;
   name: string;
   icon: string;
+  /** An optional emoji shown beside the name. */
+  emoji?: string;
   kind: 'expense' | 'income';
   parentId: string | null;
   order: number;

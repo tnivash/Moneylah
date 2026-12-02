@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { remove, upsert } from '../core/actions';
-import { categoryName } from '../core/ledger';
+import { categoryLabel, categoryName } from '../core/ledger';
 import { parseAmount, plain } from '../core/money';
 import { useLedger } from '../data/store';
 import { HeaderButton } from '../ui/HeaderButton';
@@ -18,7 +18,7 @@ export default function BudgetForm() {
   const taken = new Set(state.budgets.filter((b) => b.id !== existing?.id).map((b) => b.categoryId));
   const options = [
     { value: null as string | null, label: 'All spending' },
-    ...state.categories.filter((c) => c.kind === 'expense').sort((a, b) => categoryName(a.id, categories).localeCompare(categoryName(b.id, categories))).map((c) => ({ value: c.id as string | null, label: categoryName(c.id, categories) })),
+    ...state.categories.filter((c) => c.kind === 'expense').sort((a, b) => categoryName(a.id, categories).localeCompare(categoryName(b.id, categories))).map((c) => ({ value: c.id as string | null, label: categoryLabel(c.id, categories) })),
   ].filter((o) => !taken.has(o.value));
   const [categoryId, setCategoryId] = useState(existing ? existing.categoryId : (options[0]?.value ?? null));
   const [text, setText] = useState(existing ? plain(existing.amount, currency, separator) : '');

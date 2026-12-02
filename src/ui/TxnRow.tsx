@@ -1,13 +1,13 @@
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import type { Txn } from '../core/types';
-import { categoryName } from '../core/ledger';
+import { categoryLabel } from '../core/ledger';
 import { format } from '../core/money';
 import { useLedger } from '../data/store';
 import { Row, T, useTheme } from './kit';
 
 export function TxnRow({ txn, showDate }: { txn: Txn; showDate?: boolean }) {
-  const { accounts, categories, state } = useLedger();
+  const { accounts, categories, state, steps } = useLedger();
   const theme = useTheme();
   const from = accounts.get(txn.accountId);
   const to = txn.toAccountId ? accounts.get(txn.toAccountId) : undefined;
@@ -16,15 +16,21 @@ export function TxnRow({ txn, showDate }: { txn: Txn; showDate?: boolean }) {
   const loanTitle = !person ? null
     : txn.loan === 'repayment' ? (person === from ? `${person.name} repaid you` : `Repaid ${person.name}`)
     : person === to ? `Lent to ${person.name}` : `Borrowed from ${person.name}`;
-  const title = transfer ? (loanTitle ?? 'Transfer') : categoryName(txn.categoryId, categories);
+  const title = transfer ? (loanTitle ?? 'Transfer') : categoryLabel(txn.categoryId, categories);
   const due = txn.dueDate ? `Due ${new Date(txn.dueDate).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : undefined;
   const route = transfer ? `${from?.name} → ${to?.name}` : from?.name;
   const date = showDate ? new Date(txn.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : undefined;
+  // What the account held before and after, for each account the transaction touched.
+  const detail = [from, to].map((a) => {
+    const step = a ? steps.get(txn.id)?.get(a.id) : undefined;
+    return a && step ? `${transfer ? `${a.name}: ` : ''}${format(step[0], a.currency)} → ${format(step[1], a.currency)}` : '';
+  }).filter(Boolean).join('  ·  ');
   return (
     <Row
       icon={person ? 'people' : transfer ? 'swap-horizontal' : (txn.categoryId && categories.get(txn.categoryId)?.icon) || 'help'}
       title={title}
       subtitle={[date, route, due, txn.note].filter(Boolean).join(' · ')}
+      detail={detail}
       value={format(txn.amount, from?.currency ?? state.settings.baseCurrency)}
       valueColor={txn.kind === 'income' ? theme.income : txn.kind === 'expense' ? theme.expense : theme.dim}
       onPress={() => router.push({ pathname: '/txn', params: { id: txn.id } })}

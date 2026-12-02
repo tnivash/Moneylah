@@ -69,6 +69,17 @@ export function rootCategory(id: string | null, categories: Map<string, Category
   return node;
 }
 
+/** A category's name with its emoji, for showing in the app. Exports use the plain name. */
+export const withEmoji = (c: { name: string; emoji?: string }) => (c.emoji ? `${c.name} ${c.emoji}` : c.name);
+
+/** The full name with its parent, and each level's emoji, for showing in the app. */
+export function categoryLabel(id: string | null, categories: Map<string, Category>): string {
+  const node = id ? categories.get(id) : undefined;
+  if (!node) return 'Uncategorised';
+  const parent = node.parentId ? categories.get(node.parentId) : undefined;
+  return parent ? `${withEmoji(parent)} › ${withEmoji(node)}` : withEmoji(node);
+}
+
 export function categoryName(id: string | null, categories: Map<string, Category>): string {
   const node = id ? categories.get(id) : undefined;
   if (!node) return 'Uncategorised';
@@ -87,7 +98,7 @@ export function breakdown(txns: Txn[], kind: 'expense' | 'income', converter: Co
     if (value === null) continue;
     const node = direct ? categories.get(t.categoryId ?? '') : rootCategory(t.categoryId, categories);
     const id = node?.id ?? 'none';
-    const slice = sums.get(id) ?? { id, name: node?.name ?? 'Uncategorised', icon: node?.icon ?? 'help', amount: 0 };
+    const slice = sums.get(id) ?? { id, name: node ? withEmoji(node) : 'Uncategorised', icon: node?.icon ?? 'help', amount: 0 };
     slice.amount += value;
     sums.set(id, slice);
   }
@@ -106,6 +117,26 @@ export function balance(account: Account, txns: Txn[], upTo = Infinity): number 
     if (t.kind === 'transfer' && t.toAccountId === account.id) total += t.toAmount;
   }
   return total;
+}
+
+/** What each account held just before and just after every transaction, by transaction id then account id. */
+export function runningBalances(state: State): Map<string, Map<string, [number, number]>> {
+  const now = new Map(state.accounts.map((a) => [a.id, a.opening]));
+  const out = new Map<string, Map<string, [number, number]>>();
+  const ordered = state.txns.map((t, i) => ({ t, i })).sort((a, b) => a.t.date - b.t.date || a.i - b.i);
+  for (const { t } of ordered) {
+    const steps = new Map<string, [number, number]>();
+    const move = (accountId: string | null, change: number) => {
+      if (!accountId || !now.has(accountId)) return;
+      const before = now.get(accountId)!;
+      now.set(accountId, before + change);
+      steps.set(accountId, [before, before + change]);
+    };
+    move(t.accountId, t.kind === 'income' ? t.amount : -t.amount);
+    if (t.kind === 'transfer') move(t.toAccountId, t.toAmount);
+    out.set(t.id, steps);
+  }
+  return out;
 }
 
 /** Money held in cash, bank and savings accounts at the end of the day containing `date`, in the base currency. */

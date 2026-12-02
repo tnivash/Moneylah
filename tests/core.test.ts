@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { convertAt, digits, format, makeConverter, parseAmount, plain, rateBetween } from '../src/core/money.ts';
-import { balance, breakdown, byId, cardStatement, cashInHand, converterFor, endOfDay, forecast, inPeriod, periodDays, periodOf, previousComparable, shift, spent, totals } from '../src/core/ledger.ts';
+import { balance, breakdown, byId, cardStatement, cashInHand, converterFor, endOfDay, forecast, inPeriod, periodDays, periodOf, previousComparable, shift, spent, totals, withEmoji, categoryName, runningBalances } from '../src/core/ledger.ts';
 import { accountInUse, removeAccount, removeCategory, resetData, upsert } from '../src/core/actions.ts';
 import { foreignCurrencies, parseRates } from '../src/core/liveRates.ts';
 import { addBillCategories } from '../src/core/billCategories.ts';
@@ -460,4 +460,33 @@ test('automatic backup names sort by time, and only the newest are kept', () => 
   assert.equal(needsDaily(names, morning), true);
   assert.equal(needsDaily([...names, 'moneylah-auto-2026-12-01-0700.json'], morning), false);
   assert.deepEqual(toDelete(names, 2), ['moneylah-auto-2026-11-29-2010.json']);
+});
+
+test('a category emoji shows beside its name, survives a backup, and is optional', () => {
+  const s = initialState('SGD');
+  const [first] = s.categories;
+  s.categories[0] = { ...first, emoji: '🍜' };
+  assert.equal(withEmoji(s.categories[0]), `${first.name} 🍜`);
+  assert.equal(categoryName(first.id, byId(s.categories)), first.name);
+  assert.deepEqual(fromBackup(toBackup(s)).categories[0], s.categories[0]);
+  assert.equal(withEmoji(s.categories[1]), s.categories[1].name);
+  assert.deepEqual(fromBackup(toBackup(initialState('SGD'))).categories, initialState('SGD').categories);
+});
+
+test('running balances give what each account held before and after every transaction', () => {
+  const s = initialState('SGD');
+  const bank = s.accounts.find((a) => a.id === 'account.bank')!;
+  bank.opening = 10000;
+  const alex = account('alex', 'Alex', 'person', 'SGD');
+  s.accounts.push(alex);
+  s.txns = [
+    txn('later', { kind: 'expense', accountId: bank.id, amount: 500, date: day(2026, 11, 3) }),
+    txn('first', { kind: 'income', accountId: bank.id, amount: 2000, date: day(2026, 11, 1) }),
+    txn('lend', { kind: 'transfer', accountId: bank.id, toAccountId: 'alex', amount: 1000, toAmount: 1000, date: day(2026, 11, 2) }),
+  ];
+  const steps = runningBalances(s);
+  assert.deepEqual(steps.get('first')!.get(bank.id), [10000, 12000]);
+  assert.deepEqual(steps.get('lend')!.get(bank.id), [12000, 11000]);
+  assert.deepEqual(steps.get('lend')!.get('alex'), [0, 1000]);
+  assert.deepEqual(steps.get('later')!.get(bank.id), [11000, 10500]);
 });

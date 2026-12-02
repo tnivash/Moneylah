@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 import { getLocales } from 'expo-localization';
 import type { State } from '../core/types';
 import { demoState, initialState } from '../core/seed';
-import { byId, converterFor } from '../core/ledger';
+import { byId, converterFor, runningBalances } from '../core/ledger';
 import { toSingleCurrency } from '../core/singleCurrency';
 import { loadState, saveState } from './db';
 import { addExtraCategories } from './extraCategories';
@@ -53,7 +53,7 @@ export function useStore() {
 export function useLedger() {
   const { state, update } = useStore();
   const lookups = useMemo(
-    () => ({ accounts: byId(state.accounts), categories: byId(state.categories), converter: converterFor(state) }),
+    () => ({ accounts: byId(state.accounts), categories: byId(state.categories), converter: converterFor(state), steps: runningBalances(state) }),
     [state],
   );
   return { state, update, ...lookups };
