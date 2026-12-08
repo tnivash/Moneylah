@@ -31,17 +31,35 @@ export function loanStatus(person: Account, txns: Txn[], now = Date.now()): Loan
   return { balance: total, open };
 }
 
+/** Repayments that give back more than was owed when they were made, going through `txns` in date order. */
+function overpaid(person: Account, txns: Txn[]): Set<string> {
+  const out = new Set<string>();
+  let owed = person.opening;
+  const mine = txns
+    .map((t, i) => ({ t, i }))
+    .filter(({ t }) => t.accountId === person.id || t.toAccountId === person.id)
+    .sort((a, b) => a.t.date - b.t.date || a.i - b.i);
+  for (const { t } of mine) {
+    const before = owed;
+    if (t.accountId === person.id) owed += t.kind === 'income' ? t.amount : -t.amount;
+    if (t.kind === 'transfer' && t.toAccountId === person.id) owed += t.toAmount;
+    // A repayment brings the balance towards zero, never past it.
+    if (t.loan === 'repayment' && (Math.abs(owed) > Math.abs(before) || Math.sign(owed) * Math.sign(before) < 0)) out.add(t.id);
+  }
+  return out;
+}
+
 /**
- * Editing or deleting a loan must not cut it below what has already been repaid: that would flip who owes whom.
+ * A change must not leave a repayment larger than what was owed at the time, as reducing, deleting or
+ * re-dating a loan after it was repaid would. Problems already in the records don't block other edits.
  * Returns a message naming the person, or null when the change is fine.
  */
 export function loanConflict(state: State, nextTxns: Txn[]): string | null {
   for (const person of state.accounts) {
     if (person.kind !== 'person') continue;
-    const before = balance(person, state.txns);
-    const after = balance(person, nextTxns);
-    if ((before > 0 && after < 0) || (before < 0 && after > 0)) {
-      return `${person.name} has already repaid more than this. Reduce the repayments first.`;
+    const already = overpaid(person, state.txns);
+    for (const id of overpaid(person, nextTxns)) {
+      if (!already.has(id)) return `Repayments with ${person.name} would come to more than was owed at the time. Change or delete the repayment first.`;
     }
   }
   return null;

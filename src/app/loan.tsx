@@ -3,9 +3,10 @@ import { Alert } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { upsert } from '../core/actions';
-import { loanStatus } from '../core/loans';
+import { loanConflict, loanStatus } from '../core/loans';
 import { format, parseAmount, plain } from '../core/money';
 import { account as newAccount } from '../core/seed';
+import type { Txn } from '../core/types';
 import { allowReminders } from '../data/reminders';
 import { useLedger } from '../data/store';
 import { DateField } from '../ui/DateField';
@@ -49,27 +50,34 @@ export default function LoanForm() {
     if (amount === null || amount <= 0) return fail('Enter an amount greater than zero.');
     if (repaying && amount > Math.abs(owed)) return fail(`Only ${format(Math.abs(owed), currency)} is outstanding.`);
     if (!repaying && dueDate !== null && dueDate < new Date(date).setHours(0, 0, 0, 0)) return fail('The due date is before the date of the loan.');
-    // Borrowing from someone who owes you (or lending to someone you owe) would quietly shrink that loan: that is a repayment.
-    if (!repaying && person) {
-      const standing = loanStatus(person, state.txns).balance;
-      if ((type === 'borrow' && standing > 0) || (type === 'lend' && standing < 0)) {
-        return fail(`${person.name} ${standing > 0 ? 'owes you' : 'is owed by you'} ${format(Math.abs(standing), currency)}. Use Record repayment to reduce it.`);
-      }
-    }
     // The same name in the same currency is the same person, even if archived.
     const other = person
       ?? state.accounts.find((p) => p.kind === 'person' && p.currency === currency && p.name.trim().toLowerCase() === typed.toLowerCase())
       ?? newAccount(randomUUID(), typed, 'person', currency);
+    // Borrowing from someone who owes you (or lending to someone you owe) would quietly shrink that loan: that is a repayment.
+    if (!repaying && accounts.has(other.id)) {
+      const standing = loanStatus(other, state.txns).balance;
+      if ((type === 'borrow' && standing > 0) || (type === 'lend' && standing < 0)) {
+        const owing = format(Math.abs(standing), currency);
+        return fail(`${standing > 0 ? `${other.name} owes you ${owing}` : `You owe ${other.name} ${owing}`}. Use Record repayment to reduce it.`);
+      }
+    }
+    const value = converter.convert(amount, currency);
+    const txn: Txn = {
+      id: randomUUID(), kind: 'transfer', date: date.getTime(), amount, toAmount: amount,
+      // Without a rate the value isn't known yet, so it is worked out once a rate is added.
+      baseAmount: value ?? amount, baseCurrency: value === null ? currency : converter.base, note: note.trim(),
+      accountId: outgoing ? mine.id : other.id, toAccountId: outgoing ? other.id : mine.id, categoryId: null,
+      loan: repaying ? 'repayment' : type,
+      ...(!repaying && dueDate !== null ? { dueDate } : {}),
+    };
+    // A repayment dated before the loan it settles would be more than was owed then.
+    const conflict = loanConflict(state, [...state.txns, txn]);
+    if (conflict) return fail(conflict);
     const saved = update((s) => {
       // New loans restore an archived person; a repayment leaves them archived.
       const next = !accounts.has(other.id) || (other.archived && !repaying) ? upsert(s, 'accounts', { ...other, archived: false }) : s;
-      return upsert(next, 'txns', {
-        id: randomUUID(), kind: 'transfer', date: date.getTime(), amount, toAmount: amount,
-        baseAmount: converter.convert(amount, currency) ?? 0, baseCurrency: converter.base, note: note.trim(),
-        accountId: outgoing ? mine.id : other.id, toAccountId: outgoing ? other.id : mine.id, categoryId: null,
-        loan: repaying ? 'repayment' : type,
-        ...(!repaying && dueDate !== null ? { dueDate } : {}),
-      });
+      return upsert(next, 'txns', txn);
     });
     if (!saved) return;
     if (!repaying && dueDate !== null) void allowReminders().catch(() => {});

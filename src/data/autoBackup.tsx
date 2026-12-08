@@ -37,7 +37,9 @@ export function listSnapshots(): Snapshot[] {
 export async function saveSnapshot(state: State, reason: SnapshotReason, now = Date.now()): Promise<boolean> {
   const names = files().map((file) => file.name);
   if (reason === 'daily' && (state.txns.length === 0 || !needsDaily(names, now))) return false;
-  const file = new File(folder(), snapshotName(now, reason));
+  // A copy made before clearing or restoring is never replaced, even by another made in the same minute.
+  const taken = reason !== 'daily' && names.includes(snapshotName(now, reason));
+  const file = new File(folder(), snapshotName(now, reason, taken));
   file.create({ overwrite: true });
   await file.write(toBackup(state));
   for (const name of toDelete([...new Set([...names, file.name])], KEEP)) new File(folder(), name).delete();

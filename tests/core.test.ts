@@ -1,15 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { convertAt, digits, format, makeConverter, parseAmount, plain, rateBetween } from '../src/core/money.ts';
-import { balance, breakdown, byId, cardStatement, cashInHand, converterFor, endOfDay, forecast, inPeriod, periodDays, periodOf, previousComparable, shift, spent, totals, withEmoji, categoryName, runningBalances } from '../src/core/ledger.ts';
-import { accountInUse, removeAccount, removeCategory, resetData, upsert } from '../src/core/actions.ts';
+import { balance, breakdown, byId, cardStatement, cashInHand, converterFor, endOfDay, forecast, inPeriod, periodDays, periodOf, previousComparable, shift, spent, totals, withEmoji, categoryName, runningBalances, lastEmoji } from '../src/core/ledger.ts';
+import { accountInUse, remove, removeAccount, removeCategory, resetData, upsert } from '../src/core/actions.ts';
 import { foreignCurrencies, parseRates } from '../src/core/liveRates.ts';
 import { addBillCategories } from '../src/core/billCategories.ts';
 import { crc32 as zlibCrc } from 'node:zlib';
 import { crc32, zip } from '../src/core/zip.ts';
 import { columnName, serialDate, toXlsx, xmlText } from '../src/core/xlsx.ts';
 import { toSheets } from '../src/core/excel.ts';
-import { dueReminders, isOverdue, loanStatus } from '../src/core/loans.ts';
+import { dueReminders, isOverdue, loanConflict, loanStatus } from '../src/core/loans.ts';
 import { appsScript, isScriptUrl, sheetsData } from '../src/core/googleSheets.ts';
 import { csvField, localDay, toCsv } from '../src/core/csv.ts';
 import { fromBackup, toBackup } from '../src/core/backup.ts';
@@ -489,4 +489,56 @@ test('running balances give what each account held before and after every transa
   assert.deepEqual(steps.get('lend')!.get(bank.id), [12000, 11000]);
   assert.deepEqual(steps.get('lend')!.get('alex'), [0, 1000]);
   assert.deepEqual(steps.get('later')!.get(bank.id), [11000, 10500]);
+});
+
+test('a loan cannot be cut, removed or re-dated below what was already repaid', () => {
+  const s = initialState('SGD');
+  s.accounts.push(account('alex', 'Alex', 'person', 'SGD'));
+  const move = (id: string, from: string, to: string, amount: number, date: number, loan: Txn['loan']) =>
+    txn(id, { kind: 'transfer', accountId: from, toAccountId: to, amount, toAmount: amount, baseAmount: amount, date, loan });
+  const lend = move('lend', 'account.bank', 'alex', 10000, day(2026, 12, 1), 'lend');
+  const repay = move('repay', 'alex', 'account.bank', 10000, day(2026, 12, 5), 'repayment');
+  s.txns = [lend, repay];
+  const after = (change: Txn) => loanConflict(s, upsert(s, 'txns', change).txns);
+  // Fully repaid, so even the balance of zero can't hide a smaller loan.
+  assert.match(after({ ...lend, amount: 5000, toAmount: 5000 }) ?? '', /Alex/);
+  assert.match(loanConflict(s, remove(s, 'txns', 'lend').txns) ?? '', /Alex/);
+  assert.match(after({ ...lend, date: day(2026, 12, 9) }) ?? '', /Alex/);
+  assert.match(after({ ...lend, toAccountId: 'account.cash' }) ?? '', /Alex/);
+  assert.match(after({ ...repay, amount: 12000, toAmount: 12000 }) ?? '', /Alex/);
+  // Making the loan bigger, or the repayment smaller, is fine.
+  assert.equal(after({ ...lend, amount: 15000, toAmount: 15000 }), null);
+  assert.equal(after({ ...repay, amount: 4000, toAmount: 4000 }), null);
+  // A loan with nothing repaid yet can be corrected, even turned round into a borrowing.
+  const fresh = { ...s, txns: [lend] };
+  assert.equal(loanConflict(fresh, upsert(fresh, 'txns', { ...lend, accountId: 'alex', toAccountId: 'account.bank', loan: 'borrow' }).txns), null);
+  // A repayment that is already too large doesn't block unrelated edits.
+  const broken = { ...s, txns: [{ ...lend, amount: 5000, toAmount: 5000 }, repay] };
+  assert.equal(loanConflict(broken, upsert(broken, 'txns', txn('lunch', {})).txns), null);
+});
+
+test('loans saved without an exchange rate are left out of totals rather than counted as zero', () => {
+  const s = initialState('SGD');
+  s.accounts.push(account('myr', 'Wallet', 'cash', 'MYR'), account('ali', 'Ali', 'person', 'MYR'));
+  const lend = txn('lend', { kind: 'transfer', accountId: 'myr', toAccountId: 'ali', amount: 5000, toAmount: 5000, baseAmount: 5000, baseCurrency: 'MYR', loan: 'lend' });
+  assert.deepEqual(totals([lend], converterFor(s), byId(s.accounts)), { income: 0, expense: 0, unconverted: 1, lent: 0 });
+  s.rates = [{ id: 'MYR', base: 'SGD', rate: 0.3 }];
+  assert.equal(totals([lend], converterFor(s), byId(s.accounts)).lent, 1500);
+});
+
+test('a second copy in the same minute gets its own name, so neither is lost', () => {
+  const at = new Date(2026, 11, 1, 9, 5, 30).getTime();
+  const name = snapshotName(at, 'before-restore', true);
+  assert.equal(name, 'moneylah-auto-2026-12-01-090530-before-restore.json');
+  assert.deepEqual(parseSnapshotName(name), { day: '2026-12-01', at, reason: 'before-restore' });
+  const first = snapshotName(at, 'before-restore');
+  assert.notEqual(name, first);
+  // Older names still sort first, so the newest are the ones kept.
+  assert.deepEqual(toDelete([name, first], 1), [first]);
+});
+
+test('the emoji field keeps the last emoji typed, including flags and joined emoji', () => {
+  for (const [typed, kept] of [['🍜', '🍜'], ['🍜🍕', '🍕'], ['abc', ''], ['🇸🇬', '🇸🇬'], ['🍜🇮🇳', '🇮🇳'], ['👍🏽', '👍🏽'], ['👨‍👩‍👧', '👨‍👩‍👧'], ['🏳️‍🌈', '🏳️‍🌈'], ['❤️', '❤️'], ['🧑🏽‍💻', '🧑🏽‍💻'], ['', '']]) {
+    assert.equal(lastEmoji(typed), kept, typed);
+  }
 });

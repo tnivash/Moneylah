@@ -72,6 +72,14 @@ export function rootCategory(id: string | null, categories: Map<string, Category
 /** A category's name with its emoji, for showing in the app. Exports use the plain name. */
 export const withEmoji = (c: { name: string; emoji?: string }) => (c.emoji ? `${c.name} ${c.emoji}` : c.name);
 
+/** One emoji: a flag, or a symbol with its skin tone, tags or joined parts. */
+const EMOJI = /[\u{1F1E6}-\u{1F1FF}]{2}|\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}]|[\u{E0020}-\u{E007F}]|\u200D\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}])?)*/gu;
+/** Keeps only the emoji typed last, so typing a new one replaces the old one and the label stays short. */
+export const lastEmoji = (text: string) => {
+  const found = text.match(EMOJI);
+  return found ? found[found.length - 1] : '';
+};
+
 /** The full name with its parent, and each level's emoji, for showing in the app. */
 export function categoryLabel(id: string | null, categories: Map<string, Category>): string {
   const node = id ? categories.get(id) : undefined;

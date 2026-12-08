@@ -161,22 +161,27 @@ export default function TxnForm() {
       if (received === null || received <= 0) return fail(`Enter the amount received in ${to.currency}.`);
       toAmount = received;
     }
-    let baseAmount = currency === base ? amount : kind === 'transfer' && to?.currency === base ? toAmount : (converted ?? 0);
+    // Without a rate the value isn't known yet, so the amount is kept and valued once a rate is added.
+    const known = currency === base ? amount : kind === 'transfer' && to?.currency === base ? toAmount : converted;
+    let baseAmount = known ?? amount;
+    let baseCurrency = known === null ? currency : base;
     if (target !== null && typedRate !== null && !(Number.isFinite(typedRate) && typedRate > 0)) return fail('The exchange rate must be a number greater than zero.');
     if (foreign) {
       const typed = parseAmount(baseShown, base, separator);
       if (typed === null || typed <= 0) return fail(`Enter the exchange rate or the value in ${base}.`);
       baseAmount = typed;
+      baseCurrency = base;
     }
     const txn = {
-      id: existing?.id ?? randomUUID(), kind, date: date.getTime(), amount, toAmount, baseAmount, baseCurrency: base, note: note.trim(),
+      id: existing?.id ?? randomUUID(), kind, date: date.getTime(), amount, toAmount, baseAmount, baseCurrency, note: note.trim(),
       accountId: from.id, toAccountId: kind === 'transfer' ? to!.id : null,
       categoryId: kind !== 'transfer' && selected?.kind === kind ? selected.id : null,
       // Lending and borrowing follow the direction, which may have been changed.
       ...(isLoan && existing?.loan ? { loan: existing.loan === 'repayment' ? existing.loan : to?.kind === 'person' ? 'lend' as const : 'borrow' as const } : {}),
       ...(canBeDue && dueDate !== null ? { dueDate } : {}),
     };
-    const conflict = isLoan ? loanConflict(state, upsert(state, 'txns', txn).txns) : null;
+    // Checked for every edit: one can also turn a loan into an ordinary transfer or expense.
+    const conflict = loanConflict(state, upsert(state, 'txns', txn).txns);
     if (conflict) return fail(conflict);
     const saved = update((s) => {
       const next = upsert(s, 'txns', txn);

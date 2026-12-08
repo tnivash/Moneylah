@@ -1,7 +1,8 @@
 import { createContext, use, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert } from 'react-native';
 import { getLocales } from 'expo-localization';
-import type { State } from '../core/types';
+import type { Account, Category, State } from '../core/types';
+import type { Converter } from '../core/money';
 import { demoState, initialState } from '../core/seed';
 import { byId, converterFor, runningBalances } from '../core/ledger';
 import { toSingleCurrency } from '../core/singleCurrency';
@@ -20,7 +21,15 @@ function firstState(): State {
 }
 
 type Update = (change: (state: State) => State) => boolean;
-const Context = createContext<{ state: State; update: Update } | null>(null);
+/** Worked out once per change and shared, since every transaction row needs them. */
+interface Lookups {
+  accounts: Map<string, Account>;
+  categories: Map<string, Category>;
+  converter: Converter;
+  /** What each account held before and after each transaction. */
+  steps: Map<string, Map<string, [number, number]>>;
+}
+const Context = createContext<{ state: State; update: Update; lookups: Lookups } | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState(firstState);
@@ -39,7 +48,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setState(next);
     return true;
   }, []);
-  const value = useMemo(() => ({ state, update }), [state, update]);
+  const value = useMemo(() => ({
+    state,
+    update,
+    lookups: { accounts: byId(state.accounts), categories: byId(state.categories), converter: converterFor(state), steps: runningBalances(state) },
+  }), [state, update]);
   return <Context value={value}>{children}</Context>;
 }
 
@@ -51,10 +64,6 @@ export function useStore() {
 
 /** State plus the lookups most screens need. */
 export function useLedger() {
-  const { state, update } = useStore();
-  const lookups = useMemo(
-    () => ({ accounts: byId(state.accounts), categories: byId(state.categories), converter: converterFor(state), steps: runningBalances(state) }),
-    [state],
-  );
+  const { state, update, lookups } = useStore();
   return { state, update, ...lookups };
 }
