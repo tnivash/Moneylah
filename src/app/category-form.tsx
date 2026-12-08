@@ -3,13 +3,11 @@ import { Alert } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { removeCategory, upsert } from '../core/actions';
+import { lastEmoji, withEmoji } from '../core/ledger';
 import { useLedger } from '../data/store';
 import { Button, Card, Chips, confirm, Field, Screen } from '../ui/kit';
 
 const ICONS = ['pricetag', 'restaurant', 'cafe', 'cart', 'bag', 'home', 'bus', 'car', 'airplane', 'medkit', 'fitness', 'film', 'game-controller', 'book', 'school', 'gift', 'paw', 'phone-portrait', 'wifi', 'flash', 'shirt', 'briefcase', 'star', 'trending-up', 'add-circle', 'heart', 'receipt', 'calendar', 'cloud', 'business', 'train', 'desktop', 'headset', 'laptop', 'tv', 'water', 'card', 'cash', 'wallet', 'shield-checkmark', 'ellipsis-horizontal-circle'];
-
-/** Keeps only the first emoji typed (with its skin tone or joined parts), so the label stays short. */
-const firstEmoji = (text: string) => text.match(/\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}]|\u200D\p{Extended_Pictographic})*/u)?.[0] ?? '';
 
 export default function CategoryForm() {
   const params = useLocalSearchParams<{ id?: string; kind?: 'expense' | 'income' }>();
@@ -42,11 +40,11 @@ export default function CategoryForm() {
       <Screen>
         <Card><Field label="Name" value={name} onChangeText={setName} maxLength={40} placeholder={kind === 'income' ? 'Income category' : 'Expense category'} /></Card>
         <Card title="Emoji">
-          <Field label="Emoji (optional)" value={emoji} onChangeText={(v) => setEmoji(firstEmoji(v))} placeholder="Tap here, then use the emoji keyboard" />
+          <Field label="Emoji (optional)" value={emoji} onChangeText={(v) => setEmoji(lastEmoji(v))} placeholder="Tap here, then use the emoji keyboard" />
         </Card>
         {!hasChildren ? (
           <Card title="Inside">
-            <Chips value={parentId} onChange={setParentId} options={[{ value: null, label: 'Top level' }, ...parents.map((c) => ({ value: c.id as string | null, label: c.name }))]} />
+            <Chips value={parentId} onChange={setParentId} options={[{ value: null, label: 'Top level' }, ...parents.map((c) => ({ value: c.id as string | null, label: withEmoji(c) }))]} />
           </Card>
         ) : null}
         <Card title="Icon"><Chips value={icon} onChange={setIcon} options={ICONS.map((i) => ({ value: i, label: '', icon: i }))} /></Card>

@@ -41,7 +41,9 @@ async function write(state: State, reason: SnapshotReason, now: number): Promise
   const day = localDay(now);
   if (reason === 'daily' && (state.txns.length === 0 || (daily?.state === state && daily.day === day))) return false;
   const dir = folder();
-  const name = snapshotName(now, reason);
+  // A copy made before clearing or restoring is never replaced, even by another made in the same minute.
+  const taken = reason !== 'daily' && new File(dir, snapshotName(now, reason)).exists;
+  const name = snapshotName(now, reason, taken);
   // Written aside first, so a copy cut short never replaces a good one.
   const partial = new File(dir, `${name}.partial`);
   partial.create({ overwrite: true });
