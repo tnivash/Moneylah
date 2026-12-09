@@ -152,7 +152,7 @@ test('balances, totals and transfers', () => {
   ];
   assert.equal(balance(cash, list), 2000);
   assert.equal(balance(bank, list), 2000);
-  assert.deepEqual(totals(list, converterFor(s), byId(s.accounts)), { income: 5000, expense: 1000, unconverted: 0, lent: 0 });
+  assert.deepEqual(totals(list, converterFor(s), byId(s.accounts)), { income: 5000, expense: 1000, unconverted: 0, lent: 0, lentUnconverted: 0 });
 });
 
 test("today's balance counts all of today and nothing dated later", () => {
@@ -184,7 +184,7 @@ test('repayments settle the oldest loans first and reminders follow what is stil
   assert.equal(dueReminders(s, false, day(2026, 12, 5, 10)).length, 0);
   assert.ok(isOverdue(day(2026, 11, 20, 0), now) && !isOverdue(day(2026, 11, 27, 0), now));
   // Lending is a transfer, so it is neither income nor spending, but it is money handed out: net 2000 still lent.
-  assert.deepEqual(totals(s.txns, converterFor(s), byId(s.accounts)), { income: 0, expense: 0, unconverted: 0, lent: 2000 });
+  assert.deepEqual(totals(s.txns, converterFor(s), byId(s.accounts)), { income: 0, expense: 0, unconverted: 0, lent: 2000, lentUnconverted: 0 });
   assert.equal(cashInHand(s, converterFor(s), now).amount, -2000);
   assert.deepEqual(fromBackup(toBackup(s)), s);
 });
@@ -204,7 +204,7 @@ test('unknown rates are reported rather than guessed', () => {
   const s = initialState('SGD');
   s.accounts.push(account('eur', 'Euro', 'cash', 'EUR'));
   const t = txn('1', { accountId: 'eur', baseCurrency: 'USD' });
-  assert.deepEqual(totals([t], converterFor(s), byId(s.accounts)), { income: 0, expense: 0, unconverted: 1, lent: 0 });
+  assert.deepEqual(totals([t], converterFor(s), byId(s.accounts)), { income: 0, expense: 0, unconverted: 1, lent: 0, lentUnconverted: 0 });
 });
 
 test('subcategories roll up into breakdowns and budgets', () => {
@@ -564,7 +564,7 @@ test('loans saved without an exchange rate are left out of totals rather than co
   const s = initialState('SGD');
   s.accounts.push(account('myr', 'Wallet', 'cash', 'MYR'), account('ali', 'Ali', 'person', 'MYR'));
   const lend = txn('lend', { kind: 'transfer', accountId: 'myr', toAccountId: 'ali', amount: 5000, toAmount: 5000, baseAmount: 5000, baseCurrency: 'MYR', loan: 'lend' });
-  assert.deepEqual(totals([lend], converterFor(s), byId(s.accounts)), { income: 0, expense: 0, unconverted: 1, lent: 0 });
+  assert.deepEqual(totals([lend], converterFor(s), byId(s.accounts)), { income: 0, expense: 0, unconverted: 0, lent: 0, lentUnconverted: 1 });
   s.rates = [{ id: 'MYR', base: 'SGD', rate: 0.3 }];
   assert.equal(totals([lend], converterFor(s), byId(s.accounts)).lent, 1500);
 });
