@@ -27,6 +27,9 @@ const EMPTY: SheetsConfig = { url: '', secret: '', lastAt: 0, checksum: 0, error
 const TIMEOUT = 30_000;
 /** Waits for a burst of edits to finish. Short, because iOS soon suspends an app that is left. */
 const DELAY = 3_000;
+/** Other devices' changes are looked for this often while the app is open, and edits are sent after this long. */
+const POLL = 15_000;
+const SEND_DELAY = 1_000;
 
 let config: SheetsConfig = { ...EMPTY, ...loadLocal<SheetsConfig>('sheets') };
 const listeners = new Set<() => void>();
@@ -85,7 +88,7 @@ async function send(state: State, force: boolean) {
   setSheetsConfig(error ? { error } : { error: '', lastAt: Date.now(), checksum: next });
 }
 
-type Reply = { ok?: boolean; error?: string; sync?: boolean; conflict?: boolean; rev?: number; data?: string };
+type Reply = { ok?: boolean; error?: string; sync?: boolean; conflict?: boolean; same?: boolean; rev?: number; data?: string };
 
 async function post(url: string, payload: unknown): Promise<{ reply: Reply } | { error: string }> {
   const abort = new AbortController();
@@ -117,7 +120,7 @@ async function syncOnce(api: SyncApi, full: boolean) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const base = loadLocal<Records>('syncBase');
     if (!full && attempt === 0 && base && sameRecords(recordsOf(api.get()), base)) return;
-    const pulled = await post(url, { secret, action: 'pull' });
+    const pulled = await post(url, { secret, action: 'pull', since: base ? config.syncRev : 0 });
     if ('error' in pulled) return fail(pulled.error);
     if (!pulled.reply.sync) return fail(pulled.reply.error?.includes('key does not match') ? pulled.reply.error : 'Update the script to keep your phones in step. Share it again, paste it in Apps Script and deploy a new version.');
     if (config.url !== url) return;
@@ -128,7 +131,10 @@ async function syncOnce(api: SyncApi, full: boolean) {
     const local = recordsOf(before);
     let merged = local;
     let remote: Records | null = null;
-    if (data) {
+    if (pulled.reply.same && base) {
+      // The shared copy hasn't changed: only this phone's own changes, if any, need sending.
+      if (sameRecords(local, base)) return void setSheetsConfig({ syncAt: Date.now(), syncError: '' });
+    } else if (data) {
       try { remote = recordsOf(fromBackup(data)); } catch { return fail('The shared copy in Google could not be read.'); }
       if (!(base && rev === config.syncRev)) merged = mergeRecords(base, local, remote);
     }
@@ -183,14 +189,17 @@ export function SheetsSync() {
 
   useEffect(() => {
     if (!url) return;
-    const timer = setTimeout(() => { void backUpToSheets(state); void syncRecords(api.current, activations !== seen.current); seen.current = activations; }, DELAY);
-    return () => clearTimeout(timer);
+    const full = activations !== seen.current;
+    seen.current = activations;
+    const sync = setTimeout(() => void syncRecords(api.current, full), SEND_DELAY);
+    const backup = setTimeout(() => void backUpToSheets(state), DELAY);
+    return () => { clearTimeout(sync); clearTimeout(backup); };
   }, [state, url, activations]);
 
   // Other phones' changes arrive while the app is open.
   useEffect(() => {
     if (!url) return;
-    const id = setInterval(() => { if (AppState.currentState === 'active') void syncRecords(api.current); }, 60_000);
+    const id = setInterval(() => { if (AppState.currentState === 'active') void syncRecords(api.current); }, POLL);
     return () => clearInterval(id);
   }, [url]);
 
