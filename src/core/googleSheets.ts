@@ -62,6 +62,8 @@ function sync(book, body) {
   sheet.hideSheet();
   const rev = Number(sheet.getRange(1, 1).getValue()) || 0;
   if (body.action === 'pull') {
+    // Nothing new since the caller's copy: answer cheaply, so frequent checks stay light.
+    if (rev > 0 && Number(body.since) === rev) return reply({ ok: true, sync: true, rev: rev, same: true });
     const last = sheet.getLastRow();
     const parts = last > 1 ? sheet.getRange(2, 1, last - 1, 1).getValues().map(function (r) { return String(r[0]).substring(1); }) : [];
     return reply({ ok: true, sync: true, rev: rev, data: parts.join('') });
