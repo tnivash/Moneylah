@@ -5,7 +5,7 @@ const TABS = [
   ['(home)', 'Transactions', 'list.bullet'],
   ['stats', 'Stats', 'chart.pie.fill'],
   ['accounts', 'Accounts', 'wallet.pass.fill'],
-  ['budgets', 'Budgets', 'speedometer'],
+  ['investments', 'Investments', 'chart.line.uptrend.xyaxis'],
   ['settings', 'Settings', 'gearshape.fill'],
 ] as const;
 

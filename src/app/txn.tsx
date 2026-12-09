@@ -5,10 +5,11 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { randomUUID } from 'expo-crypto';
 import { remove, upsert } from '../core/actions';
 import { rootCategory, withEmoji } from '../core/ledger';
+import { connects, transferTargets } from '../core/investments';
 import { loanConflict } from '../core/loans';
 import { convertAt, digits, format, parseAmount, plain, rateBetween } from '../core/money';
 import { noteSuggestions } from '../core/notes';
-import type { TxnKind } from '../core/types';
+import type { Account, TxnKind } from '../core/types';
 import { pickerLocale } from '../data/preferences';
 import { allowReminders } from '../data/reminders';
 import { useLedger } from '../data/store';
@@ -37,17 +38,22 @@ export default function TxnForm() {
     return day;
   });
   const [accountId, setAccountId] = useState(() => existing?.accountId ?? (usable.find((a) => a.id !== payCard?.id && a.kind === 'bank' && payCard) ?? usable.find((a) => a.id !== payCard?.id))?.id ?? '');
+  /** A transfer to or from an investment is shown as an investment, not as an ordinary transfer. */
+  const [invest, setInvest] = useState(() => {
+    const touches = (id?: string | null) => (id ? accounts.get(id)?.kind === 'investment' : false);
+    return (!existing || existing.kind === 'transfer') && (touches(existing?.accountId) || touches(existing?.toAccountId) || touches(params.payTo));
+  });
   const [toAccountId, setToAccountId] = useState(existing?.toAccountId ?? payCard?.id ?? null);
   const [amountText, setAmountText] = useState(() => {
     if (existing) return text(existing.amount, existing.accountId);
     // A prefilled card payment is only valid when the paying account uses the card's currency.
-    if (payCard && accounts.get(accountId)?.currency === payCard.currency) return text(Number(params.amount), payCard.id);
+    if (payCard && params.amount !== undefined && accounts.get(accountId)?.currency === payCard.currency) return text(Number(params.amount), payCard.id);
     return '';
   });
   /** null means "follow the exchange rate". */
   const [toText, setToText] = useState<string | null>(() => {
     if (existing?.kind === 'transfer') return text(existing.toAmount, existing.toAccountId);
-    return payCard ? text(Number(params.amount), payCard.id) : null;
+    return payCard && params.amount !== undefined ? text(Number(params.amount), payCard.id) : null;
   });
   /** null means no rate has been typed here. */
   const [rateText, setRateText] = useState<string | null>(null);
@@ -118,8 +124,51 @@ export default function TxnForm() {
     if (amountAuto) setAmountText('');
   };
   /** The received amount stays: it is in the destination's currency, which hasn't changed. */
+  /**
+   * Money put into an investment comes from somewhere, so choosing one as the account of an expense or income
+   * turns the entry into a transfer: paid from a bank or cash in the same currency, into the investment.
+   */
+  const investInto = (investment: Account) => {
+    // Already set up this way: leave the amounts alone rather than working them out again.
+    if (kind === 'transfer' && invest && to?.id === investment.id && from && from.kind !== 'investment') return;
+    const pays = (a: Account) => a.kind !== 'investment' && a.kind !== 'person' && !a.archived && connects(a, investment);
+    const same = (a: Account) => pays(a) && a.currency === investment.currency;
+    const funding = usable.find((a) => a.id === accountId && pays(a)) ?? usable.find((a) => a.kind === 'bank' && same(a)) ?? usable.find(same) ?? usable.find((a) => a.kind === 'bank' && pays(a)) ?? usable.find(pays);
+    if (!funding) return Alert.alert('No account to pay from', `No account can pay for ${investment.currency}. Add one in the Accounts tab first.`);
+    setKind('transfer'); setInvest(true); setAccountId(funding.id); setToAccountId(investment.id);
+    setRateText(null); setBaseText(null); setCategoryId(null);
+    // Paying in another currency: what was typed is what the investment receives, and what leaves follows the rate.
+    if (funding.currency !== investment.currency && amountText) { setToText(amountText); setAmountText(''); setAmountAuto(true); } else setToText(null);
+  };
+  const changeKind = (v: TxnKind | 'invest') => {
+    if (v === 'invest') {
+      const holdings = usable.filter((a) => a.kind === 'investment');
+      const inv = (to?.kind === 'investment' ? to : undefined) ?? (from?.kind === 'investment' ? from : undefined) ?? holdings.find((a) => connects(from, a)) ?? holdings[0];
+      return inv ? investInto(inv) : Alert.alert('No investment yet', 'Add one on the Investments tab first.');
+    }
+    setInvest(false);
+    if (v === 'transfer') {
+      // A plain transfer is between ordinary accounts, so an investment on either end is cleared.
+      if (to?.kind === 'investment') setToAccountId(null);
+      if (from?.kind === 'investment') { const other = usable.find((a) => a.kind !== 'investment' && a.kind !== 'person'); if (other) setAccountId(other.id); }
+    }
+    setKind(v);
+    if (amountAuto) resetRate(); else setRateText(null);
+  };
+  /** Turns the transfer round, taking each amount with its account. */
+  const swap = () => {
+    if (!to) return;
+    const received = crossCurrency ? toShown : amountText;
+    setAccountId(to.id); setToAccountId(from?.id ?? null);
+    setAmountText(received); setToText(amountText); setAmountAuto(false);
+    setRateText(null); setBaseText(null);
+  };
   const changeAccount = (id: string) => {
+    const picked = accounts.get(id);
+    if (kind !== 'transfer' && picked?.kind === 'investment') return investInto(picked);
     setAccountId(id); setRateText(null); setBaseText(null);
+    // An investment keeps to its own country, so a destination that no longer fits is cleared.
+    if (!connects(accounts.get(id), to)) setToAccountId(null);
     if (amountAuto) setAmountText('');
   };
 
@@ -128,6 +177,14 @@ export default function TxnForm() {
   const rootId = selected?.parentId ?? selected?.id ?? null;
   const children = state.categories.filter((c) => c.parentId === rootId && rootId !== null).sort((a, b) => a.order - b.order);
   const accountOptions = usable.map((a) => ({ value: a.id, label: usable.some((b) => b.currency !== a.currency) ? `${a.name} (${a.currency})` : a.name, icon: accountIcon(a.kind) }));
+
+  // Where a transfer from the chosen account can go: investments connect only to accounts in their own currency.
+  const targets = new Set(transferTargets(usable, from, existing?.toAccountId).map((a) => a.id));
+  // Investing goes from an ordinary account into an investment, or back out; a plain transfer never involves one.
+  const isInvestment = (id: string) => accounts.get(id)?.kind === 'investment';
+  const withdrawing = invest && from?.kind === 'investment';
+  const fromOptions = kind !== 'transfer' ? accountOptions : accountOptions.filter((o) => (invest ? isInvestment(o.value) === withdrawing : !isInvestment(o.value) || o.value === existing?.accountId));
+  const toOptions = accountOptions.filter((o) => targets.has(o.value) && (invest ? isInvestment(o.value) !== withdrawing : !isInvestment(o.value) || o.value === existing?.toAccountId));
 
   // With manual rates, one typed on a new entry is kept for next time; editing an old one leaves it alone.
   const remembered = !state.settings.autoRates && !existing && target !== null && unit === base && typedRate !== null && Number.isFinite(typedRate) && typedRate > 0;
@@ -157,6 +214,8 @@ export default function TxnForm() {
     let toAmount = 0;
     if (kind === 'transfer') {
       if (!to || to.id === from.id) return fail('Choose a different account to transfer to.');
+      // A record that already had this pair can still be edited; new ones keep Singapore with Singapore and India with India.
+      if (!connects(from, to) && !(existing && existing.accountId === from.id && existing.toAccountId === to.id)) return fail('An investment connects only to accounts of its own country: Singapore with Singapore (or US stocks), India with India.');
       const received = crossCurrency ? parseAmount(toShown, to.currency, separator) : amount;
       if (received === null || received <= 0) return fail(`Enter the amount received in ${to.currency}.`);
       toAmount = received;
@@ -183,13 +242,23 @@ export default function TxnForm() {
     // Checked for every edit: one can also turn a loan into an ordinary transfer or expense.
     const conflict = loanConflict(state, upsert(state, 'txns', txn).txns);
     if (conflict) return fail(conflict);
-    const saved = update((s) => {
-      const next = upsert(s, 'txns', txn);
-      return remembered ? upsert(next, 'rates', { id: other, base, rate: Number((1 / typedRate!).toPrecision(10)) }) : next;
-    });
-    if (!saved) return;
-    if (canBeDue && dueDate !== null) void allowReminders().catch(() => {});
-    router.back();
+    const commit = () => {
+      const saved = update((s) => {
+        const next = upsert(s, 'txns', txn);
+        return remembered ? upsert(next, 'rates', { id: other, base, rate: Number((1 / typedRate!).toPrecision(10)) }) : next;
+      });
+      if (!saved) return;
+      if (canBeDue && dueDate !== null) void allowReminders().catch(() => {});
+      router.back();
+    };
+    // The same number in two different currencies means a rate of 1, which is almost never real.
+    if (kind === 'transfer' && crossCurrency && toAmount === amount && digits(currency) === digits(to!.currency)) {
+      return Alert.alert('Check the amount received', `${plain(amount, currency, separator)} ${currency} and ${plain(toAmount, to!.currency, separator)} ${to!.currency} are the same number, as if 1 ${currency} were 1 ${to!.currency}. Enter what ${to!.name} actually received.`, [
+        { text: 'Fix it', style: 'cancel' },
+        { text: 'Save anyway', onPress: commit },
+      ]);
+    }
+    commit();
   };
 
   return (
@@ -202,7 +271,7 @@ export default function TxnForm() {
       </Stack.Toolbar>
       <Screen>
         <Stack.Screen options={{ title: existing ? 'Edit transaction' : 'New transaction' }} />
-        <Segmented value={kind} onChange={(v) => { setKind(v); if (amountAuto) resetRate(); else setRateText(null); }} options={[{ value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }, { value: 'transfer', label: 'Transfer' }]} />
+        <Segmented value={kind === 'transfer' && invest ? 'invest' : kind} onChange={changeKind} options={[{ value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }, { value: 'transfer', label: 'Transfer' }, { value: 'invest', label: 'Invest' }]} />
         <Card>
           <Field label={`Amount (${currency})`} value={amountText} onChangeText={(v) => { setAmountText(v); setAmountAuto(v === ''); setBaseText(null); }} keyboardType="decimal-pad" placeholder="0" autoFocus={!existing} />
           {foreign ? rateField : null}
@@ -211,12 +280,19 @@ export default function TxnForm() {
             <DateTimePicker value={date} mode="datetime" display="compact" locale={pickerLocale()} onValueChange={(_, d) => setDate(d)} />
           </Row>
         </Card>
-        <Card title={kind === 'transfer' ? 'From' : 'Account'}>
-          <Chips value={accountId} onChange={changeAccount} options={accountOptions} />
+        <Card title={kind !== 'transfer' ? 'Account' : !invest ? 'From' : from?.kind === 'investment' ? 'Withdraw from' : 'Paid from'}>
+          <Chips value={accountId} onChange={changeAccount} options={fromOptions} />
         </Card>
+        {kind !== 'transfer' && from?.kind === 'investment' ? (
+          <>
+            <Note warn>This takes the money out of {from.name} as an {kind}. To invest, record where the money came from instead.</Note>
+            <Button kind="plain" title="Pay into this investment from another account" onPress={() => investInto(from)} />
+          </>
+        ) : null}
         {kind === 'transfer' ? (
-          <Card title="To">
-            <Chips value={toAccountId ?? ''} onChange={(v) => { setToAccountId(v); resetRate(); }} options={accountOptions.filter((o) => o.value !== accountId)} />
+          <Card title={!invest ? 'To' : from?.kind === 'investment' ? 'Received into' : 'Invest into'}>
+            <Chips value={toAccountId ?? ''} onChange={(v) => { setToAccountId(v); resetRate(); }} options={toOptions} />
+            {to ? <Button kind="plain" title="Swap From and To" onPress={swap} /> : null}
             {crossCurrency ? rateField : null}
             {crossCurrency ? <Field label={`Received (${to!.currency})`} value={toShown} onChangeText={typeTarget} keyboardType="decimal-pad" placeholder="0" /> : null}
           </Card>

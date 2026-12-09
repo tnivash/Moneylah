@@ -1,5 +1,5 @@
 import { TabStack } from '../../../ui/TabStack';
 
 export default function Layout() {
-  return <TabStack title="Budgets" />;
+  return <TabStack title="Investments" />;
 }

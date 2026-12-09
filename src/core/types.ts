@@ -2,8 +2,45 @@ export type TxnKind = 'expense' | 'income' | 'transfer';
 /** A 'person' account tracks money lent to (positive) or borrowed from (negative) someone. */
 export type AccountKind = 'cash' | 'bank' | 'card' | 'savings' | 'investment' | 'loan' | 'other' | 'person';
 export type LoanKind = 'lend' | 'borrow' | 'repayment';
+/** What an investment account holds. */
+export type HoldingKind = 'stock' | 'fund' | 'etf' | 'bond' | 'other';
+export const HOLDING_KINDS: HoldingKind[] = ['stock', 'fund', 'etf', 'bond', 'other'];
 export const TXN_KINDS: TxnKind[] = ['expense', 'income', 'transfer'];
 export const ACCOUNT_KINDS: AccountKind[] = ['cash', 'bank', 'card', 'savings', 'investment', 'loan', 'other', 'person'];
+
+/** Where a price is looked up: India's mutual fund NAVs, or a stock exchange quote. */
+export type PriceSource = 'mfapi' | 'yahoo';
+export const PRICE_SOURCES: PriceSource[] = ['mfapi', 'yahoo'];
+
+/** Ties an investment to one fund or stock whose price is found on the internet. */
+export interface PriceLink {
+  source: PriceSource;
+  /** A mutual fund's scheme code, or a stock symbol such as D05.SI or RELIANCE.NS. */
+  code: string;
+  /** What the fund or stock is called. */
+  name: string;
+  /** Units or shares held as of `unitsAt`. Money put in or taken out after that is turned into units at that day's price. */
+  units: number;
+  unitsAt: number;
+  /** The latest price found, in the investment's currency, the day it is for (YYYY-MM-DD) and when it was fetched. */
+  price?: number;
+  priceDay?: string;
+  fetchedAt?: number;
+}
+
+/** A monthly SIP: the investment is recorded on `day` of each month, paid from `from`. */
+export interface Sip {
+  /** In the investment's currency. */
+  amount: number;
+  /** 1 to 31. Months without that day use their last day. */
+  day: number;
+  /** The account the money comes out of. */
+  from: string;
+  /** The start date, at local midnight. Earlier instalments are never recorded. */
+  since: number;
+  /** The last instalment already recorded, or 0. Deleting a recorded one doesn't bring it back. */
+  through: number;
+}
 
 export interface Account {
   id: string;
@@ -17,6 +54,16 @@ export interface Account {
   statementDay: number;
   paymentDay: number;
   creditLimit: number;
+  /** Investment accounts only: stocks, a mutual fund, and so on. */
+  holding?: HoldingKind;
+  /** Investment accounts only: what it was worth, in the account's currency, when `valueAt` was recorded. */
+  value?: number;
+  /** When `value` was entered. Money put in or taken out after that is added to or taken off the value. */
+  valueAt?: number;
+  /** Investment accounts only: a monthly plan whose instalments are recorded automatically. */
+  sip?: Sip;
+  /** Investment accounts only: the fund or stock this holds, whose price keeps the value up to date. */
+  link?: PriceLink;
 }
 
 export interface Category {

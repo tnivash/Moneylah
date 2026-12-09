@@ -1,12 +1,12 @@
 import { Pressable, View } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { categoryLabel, forecast, isWithin, spent } from '../../../core/ledger';
-import { format } from '../../../core/money';
-import type { Txn } from '../../../core/types';
-import { useLedger } from '../../../data/store';
-import { Bar, Card, Note, Row, Screen, Stepper, T, useTheme } from '../../../ui/kit';
-import { Outlook } from '../../../ui/Outlook';
-import { dayMonth, periodTitle, usePeriod } from '../../../ui/periods';
+import { categoryLabel, forecast, isWithin, spent } from '../core/ledger';
+import { format } from '../core/money';
+import type { Txn } from '../core/types';
+import { useLedger } from '../data/store';
+import { Bar, Card, Note, Row, Screen, Stepper, T, useTheme } from '../ui/kit';
+import { Outlook } from '../ui/Outlook';
+import { dayMonth, periodTitle, usePeriod } from '../ui/periods';
 
 export default function Budgets() {
   const { state, accounts, categories, converter } = useLedger();

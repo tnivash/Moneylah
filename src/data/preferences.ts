@@ -17,6 +17,8 @@ export interface Preferences {
   autoBackup: boolean;
   /** Notify on credit card payment due dates. */
   cardReminders: boolean;
+  /** Look up prices of linked funds and stocks on the internet. Off until turned on. */
+  livePrices: boolean;
 }
 
 const saved = loadLocal<Partial<Preferences>>('preferences') ?? {};
@@ -32,6 +34,7 @@ let preferences: Preferences = {
   },
   autoBackup: saved.autoBackup !== false,
   cardReminders: saved.cardReminders !== false,
+  livePrices: saved.livePrices === true,
 };
 const listeners = new Set<() => void>();
 

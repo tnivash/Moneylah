@@ -26,7 +26,7 @@ export function Donut({ values, label }: { values: number[]; label: string }) {
   );
 }
 
-export function Trend({ data }: { data: { label: string; income: number; expense: number }[] }) {
+export function Trend({ data, names = ['Income', 'Expense'] }: { data: { label: string; income: number; expense: number }[]; names?: [string, string] }) {
   const theme = useTheme();
   const max = Math.max(1, ...data.flatMap((d) => [d.income, d.expense]));
   const bar = (value: number, color: string) => <View style={{ width: 12, height: Math.max((value / max) * 110, value ? 2 : 0), backgroundColor: color, borderRadius: 3 }} />;
@@ -41,8 +41,8 @@ export function Trend({ data }: { data: { label: string; income: number; expense
         ))}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 16 }}>
-        <T size={12} color={theme.income}>■ Income</T>
-        <T size={12} color={theme.expense}>■ Expense</T>
+        <T size={12} color={theme.income}>■ {names[0]}</T>
+        <T size={12} color={theme.expense}>■ {names[1]}</T>
       </View>
     </View>
   );
