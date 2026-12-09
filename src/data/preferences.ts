@@ -15,6 +15,8 @@ export interface Preferences {
   widget: WidgetChoices;
   /** Save a copy of the records on this device every day. */
   autoBackup: boolean;
+  /** Look up prices of linked funds and stocks on the internet. Off until turned on. */
+  livePrices: boolean;
 }
 
 const saved = loadLocal<Partial<Preferences>>('preferences') ?? {};
@@ -29,6 +31,7 @@ let preferences: Preferences = {
     style: widget.style === 'auto' ? 'auto' : DEFAULT_WIDGET.style,
   },
   autoBackup: saved.autoBackup !== false,
+  livePrices: saved.livePrices === true,
 };
 const listeners = new Set<() => void>();
 

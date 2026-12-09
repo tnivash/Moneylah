@@ -28,11 +28,13 @@ const SECRET = '${secret}';
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
   try {
+    lock.waitLock(20000);
     const body = JSON.parse(e.postData.contents);
     if (body.secret !== SECRET) return reply({ ok: false, error: 'The key does not match. Paste the latest script and deploy a new version.' });
     const book = SpreadsheetApp.getActiveSpreadsheet();
+    // Keeps your phones in step: one hidden tab holds the latest copy of your records.
+    if (body.action === 'pull' || body.action === 'push') return sync(book, body);
     body.sheets.forEach(function (tab) {
       const sheet = book.getSheetByName(tab.name) || book.insertSheet(tab.name);
       const rows = tab.rows.length;
@@ -53,6 +55,29 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function sync(book, body) {
+  const sheet = book.getSheetByName('Moneylah Sync') || book.insertSheet('Moneylah Sync');
+  sheet.hideSheet();
+  const rev = Number(sheet.getRange(1, 1).getValue()) || 0;
+  if (body.action === 'pull') {
+    const last = sheet.getLastRow();
+    const parts = last > 1 ? sheet.getRange(2, 1, last - 1, 1).getValues().map(function (r) { return String(r[0]).substring(1); }) : [];
+    return reply({ ok: true, sync: true, rev: rev, data: parts.join('') });
+  }
+  // Refuse a copy made without seeing the latest one, so one phone can't overwrite another.
+  if (Number(body.baseRev) !== rev) return reply({ ok: false, sync: true, conflict: true, rev: rev });
+  const text = String(body.data);
+  // The leading ~ stops Sheets reading a piece that starts with = as a formula.
+  const size = 40000;
+  const chunks = [];
+  for (let i = 0; i < text.length; i += size) chunks.push(['~' + text.substring(i, i + size)]);
+  sheet.clearContents();
+  sheet.getRange(2, 1, chunks.length, 1).setValues(chunks);
+  const next = Math.max(Date.now(), rev + 1);
+  sheet.getRange(1, 1).setValue(next);
+  return reply({ ok: true, sync: true, rev: next });
 }
 
 function reply(value) {

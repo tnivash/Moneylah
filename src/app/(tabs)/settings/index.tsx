@@ -114,7 +114,14 @@ export default function Settings() {
       <Card title="Money">
         <Row icon="cash" title={multiCurrency ? 'Currencies and rates' : 'Currency'} value={settings.baseCurrency} onPress={() => router.push('/rates')} />
         <Row icon="pricetags" title="Categories" onPress={() => router.push('/categories')} />
+        <Row icon="speedometer" title="Budgets" subtitle="Monthly limits and what is left" onPress={() => router.push('/budgets')} />
       </Card>
+      <Card title="Investments">
+        <Row icon="trending-up" title="Live prices" subtitle="Looks up the funds and stocks you link">
+          <Toggle accessibilityLabel="Live prices" value={preferences.livePrices} onValueChange={(on) => setPreferences({ livePrices: on })} />
+        </Row>
+      </Card>
+      <Note>Live prices send only a fund code or stock symbol to mfapi.in and Yahoo Finance, when the app opens. Your name, amounts and accounts are never sent. Yahoo Finance is an unofficial source and may change or stop.</Note>
       <Card title="Theme">
         <View style={{ paddingVertical: 8 }}>
           <Segmented value={preferences.theme} onChange={(theme) => setPreferences({ theme })} options={[{ value: 'auto', label: 'Automatic' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />

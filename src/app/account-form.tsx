@@ -1,19 +1,22 @@
 import { useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Switch } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { DateField } from '../ui/DateField';
 import { randomUUID } from 'expo-crypto';
 import { accountInUse, removeAccount, upsert } from '../core/actions';
-import { CURRENCIES, parseAmount, plain } from '../core/money';
-import { ACCOUNT_KINDS, type AccountKind } from '../core/types';
+import { currentValue, HOLDING_TITLES } from '../core/investments';
+import { CURRENCIES, isCurrencyCode, parseAmount, plain } from '../core/money';
+import { ACCOUNT_KINDS, HOLDING_KINDS, type Account, type AccountKind, type HoldingKind, type Sip } from '../core/types';
+import { usePreferences } from '../data/preferences';
 import { multiCurrency } from '../data/features';
-import { useLedger } from '../data/store';
 import { HeaderButton } from '../ui/HeaderButton';
-import { accountIcon, accountTitle } from '../ui/accounts';
+import { useLedger } from '../data/store';
+import { accountIcon, accountTitle, holdingIcon } from '../ui/accounts';
 import { Button, Card, Chips, confirm, decimalSeparator, Field, Note, Row, Screen } from '../ui/kit';
 import { Toggle } from '../ui/Toggle';
 
 export default function AccountForm() {
-  const params = useLocalSearchParams<{ id?: string }>();
+  const params = useLocalSearchParams<{ id?: string; kind?: string; currency?: string; name?: string; holding?: string }>();
   const { state, update, accounts } = useLedger();
   const separator = decimalSeparator();
   const [existing] = useState(() => (params.id ? accounts.get(params.id) : undefined));
@@ -23,9 +26,20 @@ export default function AccountForm() {
   const kinds = ACCOUNT_KINDS.filter((k) => k !== 'person' || !spends);
   const money = (minor: number) => plain(minor, existing?.currency ?? state.settings.baseCurrency, separator);
 
-  const [name, setName] = useState(existing?.name ?? '');
-  const [kind, setKind] = useState<AccountKind>(existing?.kind ?? 'bank');
-  const [currency, setCurrency] = useState(existing?.currency ?? state.settings.baseCurrency);
+  const [name, setName] = useState(existing?.name ?? params.name ?? '');
+  // A new account can start as a given kind and currency, as when adding an investment for one country.
+  const [kind, setKind] = useState<AccountKind>(existing?.kind ?? ACCOUNT_KINDS.find((k) => k === params.kind) ?? 'bank');
+  const [currency, setCurrency] = useState(existing?.currency ?? (isCurrencyCode(params.currency) ? params.currency : state.settings.baseCurrency));
+  const [holding, setHolding] = useState<HoldingKind>(existing?.holding ?? HOLDING_KINDS.find((k) => k === params.holding) ?? 'stock');
+  /** What the investment is worth now, as shown: the value entered, plus money moved since. */
+  const shown = existing ? currentValue(existing, state.txns) : null;
+  const [valueText, setValueText] = useState(shown === null ? '' : money(shown));
+  // A monthly SIP: the amount, the day, where it is paid from and when it starts.
+  const [sipOn, setSipOn] = useState(!!existing?.sip);
+  const [sipAmount, setSipAmount] = useState(existing?.sip ? money(existing.sip.amount) : '');
+  const [sipDay, setSipDay] = useState(String(existing?.sip?.day ?? new Date().getDate()));
+  const [sipFrom, setSipFrom] = useState(existing?.sip?.from ?? '');
+  const [sipStart, setSipStart] = useState(() => new Date(existing?.sip?.since ?? new Date().setHours(0, 0, 0, 0)));
   const [opening, setOpening] = useState(existing?.opening ? money(existing.opening) : '');
   const [includeInTotal, setInclude] = useState(existing?.includeInTotal ?? true);
   const [archived, setArchived] = useState(existing?.archived ?? false);
@@ -33,6 +47,9 @@ export default function AccountForm() {
   const [paymentDay, setPaymentDay] = useState(String(existing?.paymentDay ?? 15));
   const [limit, setLimit] = useState(existing?.creditLimit ? money(existing.creditLimit) : '');
   const currencies = [...new Set([currency, state.settings.baseCurrency, ...CURRENCIES])];
+  // The money for a SIP comes from an ordinary account in the investment's currency.
+  const payers = state.accounts.filter((a) => !a.archived && a.kind !== 'person' && a.kind !== 'investment' && a.currency === currency && a.id !== existing?.id);
+  const payer = payers.find((a) => a.id === sipFrom) ?? payers.find((a) => a.kind === 'bank') ?? payers[0];
 
   const save = () => {
     const fail = (message: string) => Alert.alert('Check the details', message);
@@ -43,10 +60,33 @@ export default function AccountForm() {
     if (limitMinor === null || limitMinor < 0) return fail('The credit limit is not a valid amount.');
     const days = [Number(statementDay), Number(paymentDay)];
     if (kind === 'card' && !days.every((d) => Number.isInteger(d) && d >= 1 && d <= 31)) return fail('Days must be between 1 and 31.');
+    let investment: Pick<Account, 'holding' | 'value' | 'valueAt'> = {};
+    if (kind === 'investment') {
+      const typed = valueText.trim();
+      const worth = typed ? parseAmount(typed, currency, separator) : null;
+      if (typed && (worth === null || worth < 0)) return fail('The current value is not a valid amount.');
+      investment = { holding };
+      if (worth !== null) {
+        // Untouched, it keeps its date, so money moved since then still counts; a new value starts from now.
+        investment = worth === shown && existing?.value !== undefined ? { holding, value: existing.value, valueAt: existing.valueAt } : { holding, value: worth, valueAt: Date.now() };
+      }
+    }
+    let plan: Sip | undefined;
+    if (kind === 'investment' && sipOn) {
+      const instalment = parseAmount(sipAmount, currency, separator);
+      if (instalment === null || instalment <= 0) return fail('Enter the SIP amount.');
+      const day = Number(sipDay);
+      if (!Number.isInteger(day) || day < 1 || day > 31) return fail('The SIP day must be between 1 and 31.');
+      if (!payer) return fail(`Add an account that uses ${currency} to pay the SIP from.`);
+      plan = { amount: instalment, day, from: payer.id, since: new Date(sipStart).setHours(0, 0, 0, 0), through: existing?.sip?.through ?? 0 };
+    }
     const ok = update((s) =>
       upsert(s, 'accounts', {
         id: existing?.id ?? randomUUID(), name: name.trim(), kind, currency, opening: openingMinor, includeInTotal, archived,
         statementDay: kind === 'card' ? days[0] : 1, paymentDay: kind === 'card' ? days[1] : 15, creditLimit: kind === 'card' ? limitMinor : 0,
+        ...investment,
+        ...(plan ? { sip: plan } : {}),
+        ...(kind === 'investment' && existing?.link ? { link: existing.link } : {}),
       }),
     );
     if (ok) router.back();
@@ -70,6 +110,35 @@ export default function AccountForm() {
           <Row title="Include in net worth"><Toggle accessibilityLabel="Include in net worth" value={includeInTotal} onValueChange={setInclude} /></Row>
           {existing ? <Row title="Archived"><Toggle accessibilityLabel="Archived" value={archived} onValueChange={setArchived} /></Row> : null}
         </Card>
+        {kind === 'investment' ? (
+          <>
+            <Card title="Holds">
+              <Chips value={holding} onChange={setHolding} options={HOLDING_KINDS.map((k) => ({ value: k, label: HOLDING_TITLES[k], icon: holdingIcon(k) }))} />
+              <Field label="Current value" value={valueText} onChangeText={setValueText} keyboardType="decimal-pad" placeholder="Optional" />
+            </Card>
+            <Note>Opening balance is what you had already invested before using the app. Money you invest later is recorded with Invest or withdraw. Enter the current value to see your gain; money you put in or take out afterwards is added to it automatically.</Note>
+            <Card title="SIP">
+              <Row title="Monthly SIP" subtitle="Records the investment each month">
+                <Switch accessibilityLabel="Monthly SIP" value={sipOn} onValueChange={setSipOn} />
+              </Row>
+              {sipOn ? (
+                <>
+                  <Field label={`Amount (${currency})`} value={sipAmount} onChangeText={setSipAmount} keyboardType="decimal-pad" placeholder="0" />
+                  <Field label="Day of the month" value={sipDay} onChangeText={setSipDay} keyboardType="number-pad" />
+                  <Row title="Starts">
+                    <DateField value={sipStart} mode="date" onChange={setSipStart} />
+                  </Row>
+                </>
+              ) : null}
+            </Card>
+            {sipOn ? (
+              <Card title="Paid from">
+                {payers.length ? <Chips value={payer?.id ?? ''} onChange={setSipFrom} options={payers.map((a) => ({ value: a.id, label: a.name, icon: accountIcon(a.kind) }))} /> : <Row title={`No account uses ${currency} yet`} />}
+              </Card>
+            ) : null}
+            {sipOn ? <Note>Each month's instalment is added as an investment on that day. Instalments from the start date until today are added when you save. If a month was skipped, delete that instalment from the transaction list.</Note> : null}
+          </>
+        ) : null}
         {kind === 'card' ? (
           <>
             <Card title="Credit card">

@@ -5,6 +5,7 @@ import { breakdown, inPeriod, periodDays, previousComparable, shift, totals, typ
 import { format } from '../../../core/money';
 import { useLedger } from '../../../data/store';
 import { Donut, PALETTE, Trend } from '../../../ui/Charts';
+import { InvestmentStats } from '../../../ui/InvestmentStats';
 import { Card, Note, Row, Screen, Segmented, Stepper, useTheme } from '../../../ui/kit';
 import { changeText, periodTitle, shortLabel, usePeriod } from '../../../ui/periods';
 import { SummaryRow } from '../../../ui/TxnRow';
@@ -14,7 +15,9 @@ export default function Stats() {
   const theme = useTheme();
   const [unit, setUnit] = useState<PeriodUnit>('month');
   const { period, step, reset, isCurrent } = usePeriod(unit);
-  const [kind, setKind] = useState<'expense' | 'income'>('expense');
+  const [view, setView] = useState<'expense' | 'income' | 'investments'>('expense');
+  // Investments have their own statistics; the category figures below are for the other two.
+  const kind = view === 'income' ? 'income' : 'expense';
   const money = (v: number) => format(v, converter.base);
 
   const txns = state.txns.filter(inPeriod(period));
@@ -43,18 +46,22 @@ export default function Stats() {
         ]} />
       </Card>
       {sum.unconverted > 0 ? <Note warn>{sum.unconverted} transaction(s) left out: exchange rate missing.</Note> : null}
-      <Segmented value={kind} onChange={setKind} options={[{ value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }]} />
-      <Card title="By category">
-        {total > 0 ? <Donut values={slices.map((s) => s.amount)} label={money(total)} /> : <Row title="Nothing in this period" />}
-        {total > 0 ? <Row title="Average per day" value={money(Math.round(total / (isCurrent ? days.elapsed : days.total)))} /> : null}
-        {slices.map((s, i) => (
-          <Row key={s.id} icon={s.icon} title={s.name} subtitle={[`${Math.round((s.amount / total) * 100)}%`, comparable ? changeText(s.amount - (before.get(s.id) ?? 0), money) : ''].filter(Boolean).join(' · ')} value={money(s.amount)} onPress={() => router.push({ pathname: '/category-stats', params: { id: s.id, kind, unit, start: String(period.start) } })}>
-            <Dot color={PALETTE[i % PALETTE.length]} />
-          </Row>
-        ))}
-      </Card>
-      {comparable && total > 0 ? <Note>{isCurrent ? 'Arrows compare with the same point in the previous period.' : 'Arrows compare with the previous period.'} Tap a category for details.</Note> : null}
-      <Card title="Last six periods"><Trend data={trend} /></Card>
+      <Segmented value={view} onChange={setView} options={[{ value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }, { value: 'investments', label: 'Investments' }]} />
+      {view === 'investments' ? <InvestmentStats period={period} /> : (
+      <>
+        <Card title="By category">
+          {total > 0 ? <Donut values={slices.map((s) => s.amount)} label={money(total)} /> : <Row title="Nothing in this period" />}
+          {total > 0 ? <Row title="Average per day" value={money(Math.round(total / (isCurrent ? days.elapsed : days.total)))} /> : null}
+          {slices.map((s, i) => (
+            <Row key={s.id} icon={s.icon} title={s.name} subtitle={[`${Math.round((s.amount / total) * 100)}%`, comparable ? changeText(s.amount - (before.get(s.id) ?? 0), money) : ''].filter(Boolean).join(' · ')} value={money(s.amount)} onPress={() => router.push({ pathname: '/category-stats', params: { id: s.id, kind, unit, start: String(period.start) } })}>
+              <Dot color={PALETTE[i % PALETTE.length]} />
+            </Row>
+          ))}
+        </Card>
+        {comparable && total > 0 ? <Note>{isCurrent ? 'Arrows compare with the same point in the previous period.' : 'Arrows compare with the previous period.'} Tap a category for details.</Note> : null}
+        <Card title="Last six periods"><Trend data={trend} /></Card>
+      </>
+      )}
     </Screen>
   );
 }
