@@ -88,7 +88,7 @@ async function send(state: State, force: boolean) {
   setSheetsConfig(error ? { error } : { error: '', lastAt: Date.now(), checksum: next });
 }
 
-type Reply = { ok?: boolean; error?: string; sync?: boolean; conflict?: boolean; same?: boolean; rev?: number; data?: string };
+type Reply = { ok?: boolean; error?: string; sync?: boolean; conflict?: boolean; same?: boolean; driveError?: string; rev?: number; data?: string };
 
 async function post(url: string, payload: unknown): Promise<{ reply: Reply } | { error: string }> {
   const abort = new AbortController();
@@ -153,7 +153,7 @@ async function syncOnce(api: SyncApi, full: boolean) {
     if (!sent.reply.ok) return fail(String(sent.reply.error ?? 'The script reported a problem.'));
     if (config.url !== url) return;
     saveLocal('syncBase', merged);
-    return void setSheetsConfig({ syncRev: sent.reply.rev ?? rev, syncAt: Date.now(), syncError: '' });
+    return void setSheetsConfig({ syncRev: sent.reply.rev ?? rev, syncAt: Date.now(), syncError: sent.reply.driveError ? `Synced, but the backup file could not be saved to Google Drive: ${sent.reply.driveError.slice(0, 120)}` : '' });
   }
   fail('Another phone kept changing the records. Will try again shortly.');
 }
