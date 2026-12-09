@@ -79,7 +79,16 @@ function sync(book, body) {
   sheet.getRange(2, 1, chunks.length, 1).setValues(chunks);
   const next = Math.max(Date.now(), rev + 1);
   sheet.getRange(1, 1).setValue(next);
-  return reply({ ok: true, sync: true, rev: next });
+  // Also keeps a backup file in your Google Drive. Drive's version history holds earlier copies.
+  let driveError = '';
+  try {
+    const files = DriveApp.getFilesByName('Moneylah backup.json');
+    const file = files.hasNext() ? files.next() : DriveApp.createFile('Moneylah backup.json', '', 'application/json');
+    file.setContent(text);
+  } catch (error) {
+    driveError = String(error);
+  }
+  return reply({ ok: true, sync: true, rev: next, driveError: driveError });
 }
 
 function reply(value) {

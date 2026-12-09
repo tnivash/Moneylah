@@ -54,7 +54,7 @@ export default function GoogleSheets() {
         </Card>
       ) : null}
       {config.url ? <Card title="Another phone"><Row icon="phone-portrait" title="Share the link and key" subtitle="Paste it into the Link box on the other phone, in this same screen" onPress={() => void Share.share({ message: `${config.url} ${config.secret}` }).catch(() => {})} /></Card> : null}
-      <Note>Each backup replaces the three Moneylah! tabs; use File &gt; Version history in Google Sheets to see earlier copies. It can't be restored into the app, so keep using iCloud Drive backups for that. Keep the script and link private.</Note>
+      <Note>Every change also updates a backup file named Moneylah backup.json in your Google Drive; to restore it, use Restore from backup in Settings and pick that file. Each backup replaces the three Moneylah! tabs; use File &gt; Version history in Google Sheets to see earlier copies. It can't be restored into the app, so keep using iCloud Drive backups for that. Keep the script and link private.</Note>
       {config.url ? <Button kind="danger" title="Disconnect" onPress={() => confirm('Stop backing up?', 'Your spreadsheet is kept. Delete the deployment in Apps Script to disable the link.', 'Disconnect', () => { setUrl(''); resetSync(); setSheetsConfig({ url: '', error: '', lastAt: 0, checksum: 0 }); })} /> : null}
     </Screen>
   );
