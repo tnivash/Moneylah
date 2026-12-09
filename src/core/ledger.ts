@@ -37,16 +37,25 @@ export const inPeriod = (p: Period) => (t: Txn) => t.date >= p.start && t.date <
 export const byId = <T extends { id: string }>(items: T[]) => new Map(items.map((i) => [i.id, i]));
 export const converterFor = (state: State) => makeConverter(state.settings.baseCurrency, state.rates);
 
-export interface Totals { income: number; expense: number; unconverted: number; /** Net money handed to people: lent minus what came back or was borrowed. */ lent: number }
+export interface Totals {
+  income: number;
+  expense: number;
+  /** Income and expenses left out of the figures for want of an exchange rate. */
+  unconverted: number;
+  /** Net money handed to people: lent minus what came back or was borrowed. */
+  lent: number;
+  /** Loans left out of `lent` for want of an exchange rate. */
+  lentUnconverted: number;
+}
 
 export function totals(txns: Txn[], converter: Converter, accounts: Map<string, Account>): Totals {
-  const out: Totals = { income: 0, expense: 0, unconverted: 0, lent: 0 };
+  const out: Totals = { income: 0, expense: 0, unconverted: 0, lent: 0, lentUnconverted: 0 };
   for (const t of txns) {
     if (t.kind === 'transfer') {
       const toPerson = accounts.get(t.toAccountId ?? '')?.kind === 'person';
       if (toPerson === (accounts.get(t.accountId)?.kind === 'person')) continue;
       const moved = converter.valueOf(t, accounts);
-      if (moved === null) out.unconverted++;
+      if (moved === null) out.lentUnconverted++;
       else out.lent += toPerson ? moved : -moved;
       continue;
     }

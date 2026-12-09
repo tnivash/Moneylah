@@ -59,7 +59,8 @@ export default function Transactions() {
             { label: 'Total', value: money(sum.income - sum.expense - sum.lent) },
           ]} />
         </Card>
-        {sum.unconverted > 0 ? <Note warn>{sum.unconverted} transaction(s) left out of totals: add an exchange rate in Settings.</Note> : null}
+        {/* The Total includes loans, so ones without a rate are left out of it too. */}
+        {sum.unconverted + sum.lentUnconverted > 0 ? <Note warn>{sum.unconverted + sum.lentUnconverted} transaction(s) left out of totals: add an exchange rate in Settings.</Note> : null}
 
         {mode === 'list' ? (
           <>
