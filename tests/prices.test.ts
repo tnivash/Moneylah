@@ -104,32 +104,37 @@ test('the value is units times the latest price, and money moved since becomes u
   // Latest price 39.4042 on its day; with no flows the value is just 100 units.
   const plain = applyQuote(a, [], { ...found, quote: { ...found.quote, price: 40, day: '2026-12-08' } }, at(12, 9));
   assert.equal(plain.value, 400_000);
-  assert.deepEqual([plain.valueAt, plain.link!.units, plain.link!.unitsAt, plain.link!.price, plain.link!.priceDay, plain.link!.fetchedAt], [at(12, 9), 100, at(12, 9), 40, '2026-12-08', at(12, 9)]);
+  // The units entered are kept; the units held now are noted beside them.
+  assert.deepEqual([plain.valueAt, plain.link!.units, plain.link!.unitsAt, plain.link!.held, plain.link!.price, plain.link!.priceDay, plain.link!.fetchedAt], [at(12, 9), 100, at(12, 1, 0), 100, 40, '2026-12-08', at(12, 9)]);
   // ₹3,800 put in on the 4th at NAV 38 buys 100 units; ₹3,900 taken out on the 7th at NAV 39 sells 100.
   const txns = [txn({ toAccountId: 'mf', accountId: 'bank', amount: 380_000, toAmount: 380_000, date: at(12, 4, 10) }), txn({ accountId: 'mf', toAccountId: 'bank', amount: 390_000, toAmount: 390_000, date: at(12, 7, 10) })];
   const moved = applyQuote(a, txns, { ...found, quote: { ...found.quote, price: 40, day: '2026-12-08' } }, at(12, 9));
-  assert.equal(moved.link!.units, 100);
+  assert.equal(moved.link!.held, 100);
   assert.equal(moved.value, 400_000);
   // Only the first: 200 units at 40.
   const bought = applyQuote(a, txns.slice(0, 1), { ...found, quote: { ...found.quote, price: 40, day: '2026-12-08' } }, at(12, 9));
-  assert.equal(bought.link!.units, 200);
+  assert.equal(bought.link!.held, 200);
   assert.equal(bought.value, 800_000);
   // Without history for the day, the latest price stands in.
   const guessed = applyQuote(a, txns.slice(0, 1), { quote: { ...found.quote, price: 40, day: '2026-12-08' }, history: [] }, at(12, 9));
-  assert.equal(guessed.link!.units, 100 + 3_800 / 40);
+  assert.equal(guessed.link!.held, 100 + 3_800 / 40);
   // Flows from before the units were counted are not added again.
   const early = applyQuote(a, [txn({ toAccountId: 'mf', accountId: 'bank', amount: 999_999, toAmount: 999_999, date: at(11, 15) })], { ...found, quote: { ...found.quote, price: 40, day: '2026-12-08' } }, at(12, 9));
-  assert.equal(early.link!.units, 100);
+  assert.equal(early.link!.held, 100);
   // Applied again later it keeps counting from there, and the account's own figures follow.
   const later = applyQuote(plain, [], { ...found, quote: { ...found.quote, price: 44, day: '2026-12-09' } }, at(12, 10));
   assert.equal(later.value, 440_000);
   assert.equal(currentValue(later, [], at(12, 10)), 440_000);
+  // A purchase entered after a lookup but dated before it is still counted at the next one.
+  const late = applyQuote(plain, txns.slice(0, 1), { ...found, quote: { ...found.quote, price: 40, day: '2026-12-08' } }, at(12, 10));
+  assert.equal(late.link!.held, 200);
+  assert.equal(late.value, 800_000);
 });
 
 test('units cannot go below none, and the whole thing refuses a price in another currency or too large to hold', () => {
   const a = fund({ link: link({ units: 10 }) });
   const sold = applyQuote(a, [txn({ accountId: 'mf', toAccountId: 'bank', amount: 99_999_900, toAmount: 99_999_900, date: at(12, 3) })], { quote: { price: 40, day: '2026-12-08', currency: 'INR', name: '' }, history: [] }, at(12, 9));
-  assert.deepEqual([sold.link!.units, sold.value], [0, 0]);
+  assert.deepEqual([sold.link!.held, sold.value], [0, 0]);
   assert.throws(() => applyQuote(a, [], { quote: { price: 40, day: '2026-12-08', currency: 'USD', name: '' }, history: [] }, at(12, 9)), /in USD, but this investment uses INR/);
   // London stocks are quoted in pence: never taken for pounds.
   assert.throws(() => applyQuote(fund({ ...account('uk', 'UK', 'investment', 'GBP'), link: link({ source: 'yahoo', code: 'VOD.L' }) }), [], { quote: { price: 70, day: '2026-12-08', currency: 'GBp', name: '' }, history: [] }, at(12, 9)), /in GBp, but this investment uses GBP/);

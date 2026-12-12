@@ -48,7 +48,7 @@ export default function AccountDetail() {
           <Row
             icon={priceErrors[id] ? 'cloud-offline' : 'cloud-done'}
             title={account.link.name}
-            subtitle={`${unitsText(account.link.units)} ${account.link.source === 'mfapi' ? 'units' : 'shares'}${account.link.price && account.link.priceDay ? ` · ${formatPrice(account.link.price, account.currency)} on ${date(new Date(`${account.link.priceDay}T12:00:00`).getTime())}` : ' · not priced yet'}`}
+            subtitle={`${unitsText(account.link.held ?? account.link.units)} ${account.link.source === 'mfapi' ? 'units' : 'shares'}${account.link.price && account.link.priceDay ? ` · ${formatPrice(account.link.price, account.currency)} on ${date(new Date(`${account.link.priceDay}T12:00:00`).getTime())}` : ' · not priced yet'}`}
           />
         </Card>
       ) : null}

@@ -189,9 +189,8 @@ export function SheetsSync() {
 
   useEffect(() => {
     if (!url) return;
-    const full = activations !== seen.current;
-    seen.current = activations;
-    const sync = setTimeout(() => void syncRecords(api.current, full), SEND_DELAY);
+    // Noted only once it runs, so an edit straight after opening the app doesn't cancel the look for other devices' changes.
+    const sync = setTimeout(() => { void syncRecords(api.current, activations !== seen.current); seen.current = activations; }, SEND_DELAY);
     const backup = setTimeout(() => void backUpToSheets(state), DELAY);
     return () => { clearTimeout(sync); clearTimeout(backup); };
   }, [state, url, activations]);

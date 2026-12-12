@@ -37,7 +37,12 @@ export default function TxnForm() {
     day.setHours(now.getHours(), now.getMinutes());
     return day;
   });
-  const [accountId, setAccountId] = useState(() => existing?.accountId ?? (usable.find((a) => a.id !== payCard?.id && a.kind === 'bank' && payCard) ?? usable.find((a) => a.id !== payCard?.id))?.id ?? '');
+  const [accountId, setAccountId] = useState(() => {
+    if (existing) return existing.accountId;
+    // A new entry starts on an ordinary account; paying a card or an investment starts on a bank that can pay it.
+    const ordinary = (a: Account) => a.kind !== 'investment' && a.kind !== 'person' && a.id !== payCard?.id && connects(a, payCard);
+    return (payCard ? usable.find((a) => ordinary(a) && a.kind === 'bank') : undefined)?.id ?? usable.find(ordinary)?.id ?? '';
+  });
   /** A transfer to or from an investment is shown as an investment, not as an ordinary transfer. */
   const [invest, setInvest] = useState(() => {
     const touches = (id?: string | null) => (id ? accounts.get(id)?.kind === 'investment' : false);
@@ -147,11 +152,9 @@ export default function TxnForm() {
       return inv ? investInto(inv) : Alert.alert('No investment yet', 'Add one on the Investments tab first.');
     }
     setInvest(false);
-    if (v === 'transfer') {
-      // A plain transfer is between ordinary accounts, so an investment on either end is cleared.
-      if (to?.kind === 'investment') setToAccountId(null);
-      if (from?.kind === 'investment') { const other = usable.find((a) => a.kind !== 'investment' && a.kind !== 'person'); if (other) setAccountId(other.id); }
-    }
+    // Expenses, income and plain transfers are between ordinary accounts, so an investment on either end is cleared.
+    if (v === 'transfer' && to?.kind === 'investment') setToAccountId(null);
+    if (from?.kind === 'investment') { const other = usable.find((a) => a.kind !== 'investment' && a.kind !== 'person'); if (other) setAccountId(other.id); }
     setKind(v);
     if (amountAuto) resetRate(); else setRateText(null);
   };
@@ -183,7 +186,7 @@ export default function TxnForm() {
   // Investing goes from an ordinary account into an investment, or back out; a plain transfer never involves one.
   const isInvestment = (id: string) => accounts.get(id)?.kind === 'investment';
   const withdrawing = invest && from?.kind === 'investment';
-  const fromOptions = kind !== 'transfer' ? accountOptions : accountOptions.filter((o) => (invest ? isInvestment(o.value) === withdrawing : !isInvestment(o.value) || o.value === existing?.accountId));
+  const fromOptions = kind !== 'transfer' ? accountOptions.filter((o) => !isInvestment(o.value) || o.value === existing?.accountId) : accountOptions.filter((o) => (invest ? isInvestment(o.value) === withdrawing : !isInvestment(o.value) || o.value === existing?.accountId));
   const toOptions = accountOptions.filter((o) => targets.has(o.value) && (invest ? isInvestment(o.value) !== withdrawing : !isInvestment(o.value) || o.value === existing?.toAccountId));
 
   // With manual rates, one typed on a new entry is kept for next time; editing an old one leaves it alone.
