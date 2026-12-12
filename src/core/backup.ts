@@ -18,7 +18,8 @@ const sip: Check = (v) => isObject(v) && amount(v.amount) && (v.amount as number
 const positive = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0;
 const link: Check = (v) => isObject(v) && oneOf(...PRICE_SOURCES)(v.source) && id(v.code) && (v.code as string).length <= 60 && str(v.name)
   && typeof v.units === 'number' && Number.isFinite(v.units) && v.units >= 0 && int(v.unitsAt)
-  && (v.price === undefined || positive(v.price)) && (v.priceDay === undefined || (typeof v.priceDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.priceDay))) && (v.fetchedAt === undefined || int(v.fetchedAt));
+  && (v.price === undefined || positive(v.price)) && (v.priceDay === undefined || (typeof v.priceDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.priceDay))) && (v.fetchedAt === undefined || int(v.fetchedAt))
+  && (v.held === undefined || (typeof v.held === 'number' && Number.isFinite(v.held) && v.held >= 0));
 const oneOf = (...options: string[]): Check => (v) => options.includes(v as string);
 /** Fields added later, which older records don't have. */
 const optional = new Set(['loan', 'dueDate', 'emoji', 'holding', 'value', 'valueAt', 'sip', 'link']);
@@ -35,7 +36,7 @@ const fail = (why: string): never => { throw new Error(`The backup file is damag
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const pickLink = (v: Obj) => ({
   source: v.source, code: v.code, name: v.name, units: v.units, unitsAt: v.unitsAt,
-  ...(v.price === undefined ? {} : { price: v.price }), ...(v.priceDay === undefined ? {} : { priceDay: v.priceDay }), ...(v.fetchedAt === undefined ? {} : { fetchedAt: v.fetchedAt }),
+  ...(v.price === undefined ? {} : { price: v.price }), ...(v.priceDay === undefined ? {} : { priceDay: v.priceDay }), ...(v.fetchedAt === undefined ? {} : { fetchedAt: v.fetchedAt }), ...(v.held === undefined ? {} : { held: v.held }),
 });
 const pickSip = (v: Obj) => ({ amount: v.amount, day: v.day, from: v.from, since: v.since, through: v.through });
 

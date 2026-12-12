@@ -23,7 +23,7 @@ export default function PriceLinkForm() {
   const [source, setSource] = useState<PriceSource>(existing?.source ?? (account?.currency === 'INR' && account.holding === 'fund' ? 'mfapi' : 'yahoo'));
   const [code, setCode] = useState(existing?.code ?? '');
   const [name, setName] = useState(existing?.name ?? '');
-  const [unitsInput, setUnitsInput] = useState(existing ? unitsText(existing.units) : '');
+  const [unitsInput, setUnitsInput] = useState(existing ? unitsText(existing.held ?? existing.units) : '');
   // A new link starts by searching for the investment's own name, so the right fund or stock is usually already listed.
   const [query, setQuery] = useState(existing ? '' : (account?.name ?? ''));
   const [results, setResults] = useState<{ code: string; name: string; exchange?: string }[]>([]);
@@ -78,7 +78,7 @@ export default function PriceLinkForm() {
     if (source === 'mfapi' && account.currency !== 'INR') return fail(`Indian mutual fund prices are in INR, but this investment uses ${account.currency}.`);
     if (typedUnits === null || typedUnits <= 0) return fail(`Enter how many ${source === 'mfapi' ? 'units' : 'shares'} you hold.`);
     const now = Date.now();
-    const same = existing && existing.source === source && existing.code === wanted && existing.units === typedUnits;
+    const same = existing && existing.source === source && existing.code === wanted && Number(unitsText(existing.held ?? existing.units)) === typedUnits;
     const label = name.trim() || found?.quote.name || wanted;
     try {
       update((s) => {

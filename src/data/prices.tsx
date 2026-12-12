@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
-import { applyQuote, fundSearchUrl, needsHistory, parseMfSearch, parsePrice, parseStockSearch, priceRequest, stockSearchUrl, type Found } from '../core/prices';
+import { applyQuote, flowsSince, fundSearchUrl, needsHistory, parseMfSearch, parsePrice, parseStockSearch, priceRequest, stockSearchUrl, type Found } from '../core/prices';
 import type { PriceSource, State } from '../core/types';
 import { usePreferences } from './preferences';
 import { useStore } from './store';
@@ -98,6 +98,7 @@ export function PriceSync() {
   const [activations, setActivations] = useState(0);
   const running = useRef(false);
   const tried = useRef(new Map<string, number>());
+  const counted = useRef(new Map<string, string>());
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') setActivations((n) => n + 1); });
@@ -109,8 +110,16 @@ export function PriceSync() {
   useEffect(() => {
     if (!livePrices || running.current) return;
     const now = Date.now();
-    const due = state.accounts
-      .filter((a) => a.kind === 'investment' && !a.archived && a.link && now - (a.link.fetchedAt ?? 0) >= STALE_AFTER && now - (tried.current.get(a.id) ?? 0) >= RETRY_AFTER)
+    const linked = state.accounts.filter((a) => a.kind === 'investment' && !a.archived && a.link);
+    // Money moved in or out, even dated earlier, changes the units held, so that investment is counted again now.
+    const moved = (id: string, key: string) => { const before = counted.current.get(id); counted.current.set(id, key); return before !== undefined && before !== key; };
+    const due = linked
+      .filter((a) => {
+        const changed = moved(a.id, JSON.stringify(flowsSince(a, state.txns, a.link!.unitsAt, now)));
+        const stale = now - (a.link!.fetchedAt ?? 0) >= STALE_AFTER;
+        // Only a failed attempt makes it wait before trying again.
+        return (stale || changed) && (!errors[a.id] || now - (tried.current.get(a.id) ?? 0) >= RETRY_AFTER);
+      })
       .map((a) => a.id);
     if (!due.length) return;
     running.current = true;

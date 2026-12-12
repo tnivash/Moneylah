@@ -19,9 +19,14 @@ export interface PriceLink {
   code: string;
   /** What the fund or stock is called. */
   name: string;
-  /** Units or shares held as of `unitsAt`. Money put in or taken out after that is turned into units at that day's price. */
+  /**
+   * Units or shares held as of `unitsAt`, as entered. Money put in or taken out after that is turned into units at that
+   * day's price, every time, so a purchase entered late but dated earlier is still counted. Only changed by the person.
+   */
   units: number;
   unitsAt: number;
+  /** Units held now, as worked out at the last price lookup. */
+  held?: number;
   /** The latest price found, in the investment's currency, the day it is for (YYYY-MM-DD) and when it was fetched. */
   price?: number;
   priceDay?: string;

@@ -163,7 +163,8 @@ export function applyQuote(account: Account, txns: Txn[], found: Found, now = Da
   units = Math.max(0, units);
   const value = worth(units, quote.price, account.currency);
   if (!Number.isSafeInteger(value) || value > MAX_MINOR) throw new Error('The value worked out is too large.');
-  return { ...account, value, valueAt: now, link: { ...link, units, unitsAt: now, price: quote.price, priceDay: quote.day, fetchedAt: now } };
+  // The units entered stay as they are, so the next lookup counts every flow since then again, including late ones.
+  return { ...account, value, valueAt: now, link: { ...link, held: units, price: quote.price, priceDay: quote.day, fetchedAt: now } };
 }
 
 /** Whole days between a price's day and now, for noticing a fund that no longer publishes. */

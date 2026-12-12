@@ -83,8 +83,11 @@ function sync(book, body) {
   let driveError = '';
   try {
     const files = DriveApp.getFilesByName('Moneylah backup.json');
-    const file = files.hasNext() ? files.next() : DriveApp.createFile('Moneylah backup.json', '', 'application/json');
-    file.setContent(text);
+    let file = null;
+    // A copy in the bin is left there.
+    while (files.hasNext() && !file) { const found = files.next(); if (!found.isTrashed()) file = found; }
+    if (file) file.setContent(text);
+    else DriveApp.createFile('Moneylah backup.json', text, 'application/json');
   } catch (error) {
     driveError = String(error);
   }
